@@ -8,7 +8,7 @@
 import { parseArgs } from 'node:util';
 import * as library from '../src/index.ts';
 import { selectFunctions } from './functions.ts';
-import { loadMarkdownFiles, selectCorpus } from './inputs/corpus.ts';
+import { loadMarkdownFiles, scanCorpus, selectCorpus } from './inputs/corpus.ts';
 import { createInputs } from './inputs/index.ts';
 import {
 	formatMilliseconds, formatNanosecondsPerCharacter, formatNumber, formatRow,
@@ -67,7 +67,7 @@ for (const benchFunction of benchFunctions) {
 	const inputs = createInputs(corpus);
 	console.log('');
 	console.log(benchFunction.name);
-	console.log(`corpus ${corpus.documents.length} files, ${formatNumber(corpus.characters)} characters, ${formatNumber(inputs[0].run(find))} ${benchFunction.unit}`);
+	console.log(`corpus ${corpus.documents.length} files, ${formatNumber(corpus.characters)} characters, ${formatNumber(scanCorpus(corpus.documents, find))} ${benchFunction.unit}`);
 	console.log('');
 	console.log(formatRow(['input', 'chars', 'median', 'min', 'ns/char', benchFunction.unit], widths));
 	for (const input of inputs) {
