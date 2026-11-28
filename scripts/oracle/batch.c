@@ -13,14 +13,52 @@
 #include <string.h>
 #include "cmark-gfm.h"
 #include "cmark-gfm-core-extensions.h"
+#include "buffer.h"
+#include "cmark_ctype.h"
+#include "houdini.h"
 
 static const char *extensions[] = {"table", "strikethrough", "autolink", "tagfilter", "tasklist"};
+
+// Whether the source at `at` is `[`, then `text`, then `]`, decoding the
+// backslash escapes and entities between the brackets as the inline parser
+// does (`handle_backslash` and `handle_entity` in inlines.c).
+static int brackets_text(const char *at, const char *end, const char *text) {
+  if (at >= end || *at != '[') {
+    return 0;
+  }
+  size_t text_len = strlen(text);
+  cmark_strbuf decoded = CMARK_BUF_INIT(cmark_get_default_mem_allocator());
+  const char *next = at + 1;
+  while (next < end && *next != ']' && (size_t)decoded.size < text_len) {
+    if (*next == '\\' && next + 1 < end && cmark_ispunct((unsigned char)next[1])) {
+      cmark_strbuf_putc(&decoded, next[1]);
+      next += 2;
+      continue;
+    }
+    if (*next == '&') {
+      bufsize_t used = houdini_unescape_ent(&decoded, (const uint8_t *)next + 1, (bufsize_t)(end - next - 1));
+      if (used > 0) {
+        next += 1 + used;
+        continue;
+      }
+    }
+    cmark_strbuf_putc(&decoded, *next);
+    next++;
+  }
+  int same = next < end && *next == ']' && (size_t)decoded.size == text_len
+      && memcmp(decoded.ptr, text, text_len) == 0;
+  cmark_strbuf_free(&decoded);
+  return same;
+}
 
 // The tree does not mark autolinks. An autolink has an empty title and one
 // text child that is its url, or its url without `mailto:` or `http://`.
 // A bracket link can have the same shape, such as `[http://a](http://a)`, so
-// such a link also needs a `[` at its start column. Inline source positions
-// in this version are approximate, so the check runs only on that shape.
+// such a node is a bracket link only when its start position holds `[`, its
+// text, and `]`. A `[` alone is not enough: inline source positions in this
+// version are approximate and can point at another link. After
+// `* [a](u) -\n  b <<t@p.co>> c\n* [x](y)`, the email autolink starts at
+// the next item's `[x]`.
 static int is_autolink(cmark_node *node, const char *buf, size_t len, const size_t *lines, int line_count) {
   const char *title = cmark_node_get_title(node);
   cmark_node *child = cmark_node_first_child(node);
@@ -43,7 +81,7 @@ static int is_autolink(cmark_node *node, const char *buf, size_t len, const size
     return 1;
   }
   size_t offset = lines[line - 1] + (size_t)column - 1;
-  return !(offset < len && buf[offset] == '[');
+  return !(offset < len && brackets_text(buf + offset, buf + len, text));
 }
 
 static void write_links(cmark_node *doc, const char *buf, size_t len) {
