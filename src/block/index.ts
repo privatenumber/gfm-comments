@@ -142,6 +142,8 @@ type Leaf =
 		nextLinePrefix: string;
 		// Set when the paragraph failed to become a table header.
 		tableVisited: boolean;
+		// Whether the enclosing list item had a child before this one.
+		itemHadChild: boolean;
 	}
 	| {
 		type: 'fence';
@@ -423,6 +425,11 @@ export const lexBlocks = (
 		if (parent?.type === 'footnote' && leaf && (keepsText || leaf.type !== 'paragraph')) {
 			parent.lastIsParagraph = leaf.type === 'paragraph';
 		}
+		// A list item left without children closes at the next blank line:
+		// https://github.com/github/cmark-gfm/blob/0.29.0.gfm.13/src/blocks.c#L941-L960
+		if (parent?.type === 'listItem' && leaf?.type === 'paragraph' && !keepsText) {
+			parent.hasChild = leaf.itemHadChild;
+		}
 		leaf = undefined;
 	};
 
@@ -547,6 +554,11 @@ export const lexBlocks = (
 		}
 	};
 
+	/**
+	 * Closes the blocks that a new block ends and records the new block as a
+	 * child of the innermost list item. Returns whether that item already had
+	 * a child.
+	 */
 	const addChild = (writesMarkup = true, listMarker?: number) => {
 		closeUnmatched();
 		if (target !== 'container') {
@@ -557,12 +569,15 @@ export const lexBlocks = (
 			popContainer(lineStart);
 			parent = containers.at(-1);
 		}
+		let hadChild = true;
 		if (parent?.type === 'listItem') {
+			hadChild = parent.hasChild;
 			parent.hasChild = true;
 		}
 		opened = true;
 		target = 'container';
 		markup ||= writesMarkup;
+		return hadChild;
 	};
 
 	// open_new_blocks: `openBlock` tries each block start in order, and
@@ -622,6 +637,7 @@ export const lexBlocks = (
 				segments: [],
 				nextLinePrefix: nextLinePrefix(),
 				tableVisited: false,
+				itemHadChild: true,
 			};
 			target = 'heading';
 			return true;
@@ -1003,12 +1019,13 @@ export const lexBlocks = (
 			return;
 		}
 
-		addChild(false);
+		const itemHadChild = addChild(false);
 		leaf = {
 			type: 'paragraph',
 			segments: [firstNonspace, lineEnd],
 			nextLinePrefix: nextLinePrefix(),
 			tableVisited: false,
+			itemHadChild,
 		};
 	};
 
