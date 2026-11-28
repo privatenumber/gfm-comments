@@ -254,6 +254,8 @@ const compare = async (documents: string[]) => {
 	const scanned: Link[][] = [];
 	let errors = 0;
 	let links = 0;
+	// Graded as the other approaches are, so the totals compare across them.
+	let wrong = 0;
 	for (const [index, document] of documents.entries()) {
 		let found: Link[];
 		try {
@@ -266,6 +268,7 @@ const compare = async (documents: string[]) => {
 		}
 		scanned.push(found);
 		links += found.length;
+		wrong += countWrongLinks(found, oracle[index]);
 		const problems = invariantViolations(document, found);
 		if (problems.length > 0) {
 			violations.push([document, problems.join('; ')]);
@@ -312,6 +315,7 @@ const compare = async (documents: string[]) => {
 		disagreements,
 		errors,
 		links,
+		wrong,
 	};
 };
 
@@ -367,10 +371,10 @@ for (const name of values.set) {
 			continue;
 		}
 		const {
-			mismatches, violations, disagreements, errors, links,
+			mismatches, violations, disagreements, errors, links, wrong,
 		} = await compare(documents);
 		console.log(
-			`${name} seed ${seed}: ${links} links, ${mismatches.length} mismatches, ${errors} errors,`,
+			`${name} seed ${seed}: ${links} links, ${wrong} wrong or missing, ${mismatches.length} mismatches, ${errors} errors,`,
 			`${violations.length} invariant violations`,
 			values.comrak ? `, ${disagreements.length} comrak disagreements` : '',
 		);

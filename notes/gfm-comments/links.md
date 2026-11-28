@@ -105,7 +105,7 @@ The generated counts of the first four rows equal the scratch run's; on the real
 
 **Rejected: markdown-it and commonmark.js.** Both percent-encode the destination before they store it (`normalizeLink` in markdown-it and `normalizeURI` in commonmark.js), so `&eacute;` becomes `%C3%A9`. A url comparison then grades encoding, not which links exist, which explains most of their `linkforms` and `links` mismatches. Neither gives inline source offsets, and marked already represents the parsers without offsets. commonmark.js also has no autolink flag, so its counts include extension autolinks. Reconsider them if the grading compares positions or decoded URLs.
 
-`pnpm bench --function findLinks` reproduces the real-file counts, times, and the offset comparison. `pnpm oracle:links --approach <regex|marked|mdast> --seed 7` prints the wrong or missing links of each set on its run lines, and its summary counts documents with any mismatch. For `findLinks`, `pnpm oracle:links --seed 7` also compares titles and counts documents: its 11 `linkforms` mismatches are the 22 wrong or missing links above. Both need `pnpm oracle:build`. The scratch script behind the markdown-it and commonmark.js rows is not kept.
+`pnpm bench --function findLinks` reproduces the real-file counts, times, and the offset comparison. `pnpm oracle:links --approach <findLinks|regex|marked|mdast> --seed 7` prints the wrong or missing links of each set on its run lines, by type and url, and its summary counts documents with any mismatch. For `findLinks`, the summary also compares titles: its 11 `linkforms` mismatches hold the 22 wrong or missing links above. Both need `pnpm oracle:build`. The scratch script behind the markdown-it and commonmark.js rows is not kept.
 
 ## Performance
 
