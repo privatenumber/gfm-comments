@@ -127,6 +127,8 @@ Measured on 2026-11-28 on an Apple M2 Max with Node.js 26.13.0, at a load averag
 
 `pnpm bench:time --function findLinks` measured the `findLinks` corpus at 75.56 ms about three minutes earlier, so the corpus time moved by about 10% between two runs at this load. The [findLinks baseline](./performance.md#findlinks-baseline-2026-11-29) has the full output and the CPU profile. In a scratch check, doubling the repetition count of each of the four link workloads, which multiplies its characters by 2.01 to 2.02, multiplied both functions' times by 2.00 to 2.13.
 
+The [cleaning fast path](./performance.md#findlinks-cleaning-fast-path-2026-11-29) later made the `findLinks` corpus about 14% faster.
+
 `findLinks` is slower than `findComments` on real files because it lexes every block that has brackets, while `findComments` skips blocks without `<` and documents without `<!--`. A document without `[` and `]` costs one `includes` call.
 
 **Adversarial inputs.** On 1 MB inputs, `findLinks` took 46 to 119 ms for repeated `[a](`, `[a](<`, `[a](b "`, `[x][y]`, `[^a [x](u)]`, `[a [b](c) [d] ](e)`, nested brackets, table cells with `\|`, and 262,144 uses of one reference. The slowest was the reference uses at 119 ms. Time grew linearly: 54, 95, and 182 ms at 0.5, 1, and 2 MB for the reference uses, and 39, 79, and 157 ms for the table cells. The [scaling tests](../../tests/specs/scaling.ts) lock linear growth for `findLinks` too.
