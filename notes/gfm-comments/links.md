@@ -78,6 +78,8 @@ On 2026-11-28, comrak disagreed on 20,004 of the 480,000 documents: on `tables` 
 
 No disagreement was left unclassified, and none was a `findLinks` range error. These position bugs move comrak's position, not ours: in each sample, `source.slice(start, end)` of the `findLinks` range is the link's source text. For the 253 parse differences, comrak cannot check positions; the range invariants still hold for them.
 
+comrak 1.2.0 fixes both position bugs: on 2026-11-28 it reported `2:1-2:3` for `[r]: /u\n[r]` and `1:1-2:1` for `[x](a\n)`. A later cross-check should use 1.2.0 or newer, so that its disagreements are leads rather than known comrak bugs.
+
 **`findComments` is unchanged.** `pnpm oracle:compare` gives the same counts as before: `foreign` 19, 27, and 23, `footnotes` 4, 3, and 2, `rich` 0, 4, and 1, and 0 on the other sets.
 
 ## Performance
