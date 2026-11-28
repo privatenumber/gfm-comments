@@ -117,14 +117,17 @@ const benchLinks = async (documents: string[], characters: number) => {
 	}
 
 	// mdast is the only other approach with source offsets. Its links are
-	// matched to findLinks's by start offset.
+	// matched to findLinks's by start offset. mdast also has autolinks, so
+	// only the findLinks links without an mdast match are counted.
 	let agree = 0;
 	let differ = 0;
+	let unmatched = 0;
 	for (const document of documents) {
 		const ends = new Map(findLinks(document).map(link => [link.start, link.end]));
 		for (const { start, end } of mdastRanges(document)) {
 			const ourEnd = ends.get(start);
 			if (ourEnd !== undefined) {
+				ends.delete(start);
 				if (ourEnd === end) {
 					agree += 1;
 				} else {
@@ -132,8 +135,9 @@ const benchLinks = async (documents: string[], characters: number) => {
 				}
 			}
 		}
+		unmatched += ends.size;
 	}
-	console.log(`mdast source offsets: ${agree} equal findLinks's start and end, ${differ} differ`);
+	console.log(`mdast source offsets: ${agree} equal findLinks's start and end, ${differ} differ, ${unmatched} findLinks links have no mdast link at their start`);
 
 	for (const [name, find] of Object.entries(linkApproaches)) {
 		bench(name, () => {
