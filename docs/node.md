@@ -99,3 +99,96 @@ import { findComments } from 'gfm-comments'
 findComments('<!-- a --> <!-- b -->\n\n<div><!-- c -->').map(comment => comment.onCommentLine)
 // [true, true, false]
 ```
+
+### `findLinks(source)`
+
+```ts
+declare const findLinks: (source: string) => Link[]
+```
+
+Returns the inline links, reference links, and images that GitHub renders when it displays `source` as Markdown, sorted by `start`.
+
+Ranges can nest. An image can be in a link's text, as in `[![i](i.png)](page.md)`, and cmark-gfm 0.29.0.gfm.13 can also put a link in another link's text, as in `[a [b](c) [d] ](e)`. The outer link comes first because it starts first. Destination ranges never overlap, but they are not in `start` order: an outer link's destination comes after the destinations in its text. To edit several destinations, sort by `destinationStart` and apply the replacements from the last to the first.
+
+Brackets are text, and no link is returned, in these places:
+
+- in fenced and indented code blocks, in code spans, in HTML blocks, and in raw HTML such as an attribute value;
+- in link and image destinations and titles, and in reference definitions;
+- in an image description, because GitHub renders it as the image's alt text;
+- after a backslash, as in `\[a](b)`;
+- in a footnote definition that no reference uses, because GitHub does not render it.
+
+A reference link needs a definition with its label. GitHub limits the bytes that reference links can add to a document, as [`findComments`](#findcommentssource) does, so a reference past that limit stays text.
+
+Autolinks, such as `<https://a.com>` and `www.a.com`, and footnote references, such as `[^1]`, are not returned.
+
+```ts
+import { findLinks } from 'gfm-comments'
+
+findLinks('> [a](u "t") ![i][r]\n\n[r]: /i.png')
+// [
+//   {
+//     type: 'link',
+//     start: 2,
+//     end: 12,
+//     textStart: 3,
+//     textEnd: 4,
+//     url: 'u',
+//     title: 't',
+//     form: 'inline',
+//     destinationStart: 6,
+//     destinationEnd: 7,
+//     titleStart: 8,
+//     titleEnd: 11
+//   },
+//   {
+//     type: 'image',
+//     start: 13,
+//     end: 20,
+//     textStart: 15,
+//     textEnd: 16,
+//     url: '/i.png',
+//     title: '',
+//     form: 'reference'
+//   }
+// ]
+```
+
+### `Link`
+
+```ts
+type Link = {
+    type: 'link' | 'image'
+    start: number
+    end: number
+    textStart: number
+    textEnd: number
+    url: string
+    title: string
+} & (
+    | {
+        form: 'inline'
+        destinationStart: number
+        destinationEnd: number
+        titleStart: number
+        titleEnd: number
+    }
+    | { form: 'reference' }
+)
+```
+
+Offsets are UTF-16 indexes into the source, as `String.prototype.slice()` uses them. In a table cell, a backslash before a pipe is in the range of the pipe it escapes.
+
+| Field | Description |
+| --- | --- |
+| `type` | `'link'` for an `<a href>` element, `'image'` for an `<img>` element |
+| `start` | Index of the `[`, or of the `!` of an image |
+| `end` | Index just past the `)` of an inline link, or past the last `]` of a reference link |
+| `textStart`, `textEnd` | The range of the link text or image description, between the brackets |
+| `url` | The destination as GitHub's renderer stores it: without `<` and `>`, with entities decoded and backslash escapes removed, and before the `href` is percent-encoded. `[a](old.pdf&#35;p=2)` gives `old.pdf#p=2`. A named entity whose first decoded byte is not ASCII, such as `&eacute;`, stays as source text, a [known gap](../notes/gfm-comments/known-gaps.md#known-gaps) |
+| `title` | The title as GitHub's renderer stores it, without its delimiters, or an empty string. Entities and backslash escapes are handled as in `url`, with the same [known gap](../notes/gfm-comments/known-gaps.md#known-gaps) |
+| `form` | `'inline'` for `[text](destination "title")`; `'reference'` for `[text][label]`, `[label][]`, and `[label]` |
+| `destinationStart`, `destinationEnd` | Inline only. The range of the raw destination, with any `<` and `>`. It is empty only for a bare empty destination, as in `[a]()`; `[a](<>)` gives `<>` |
+| `titleStart`, `titleEnd` | Inline only. The range of the raw title, with its delimiters. Both equal `destinationEnd` when there is no title |
+
+A reference link's `url` and `title` come from its definition, which can be anywhere in the document.

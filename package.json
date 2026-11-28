@@ -40,6 +40,7 @@
 		"lint": "lintroll --cache --git",
 		"oracle:build": "sh scripts/oracle/build.sh",
 		"oracle:compare": "node scripts/oracle/compare.ts",
+		"oracle:links": "node scripts/oracle/compare-links.ts",
 		"oracle:stack": "node scripts/oracle/compare-stack.ts",
 		"size": "node bench/size/index.ts",
 		"test": "node tests/index.ts",

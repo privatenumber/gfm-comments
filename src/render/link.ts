@@ -67,12 +67,14 @@ const cleanText = (text: string) => {
 	return cleaned;
 };
 
-const cleanUrl = (raw: string) => {
+/** `cmark_clean_url`: the destination as the link node stores it. */
+export const cleanUrl = (raw: string) => {
 	const destination = raw.charCodeAt(0) === 60 ? raw.slice(1, -1) : raw;
 	return cleanText(trimCmarkSpace(destination));
 };
 
-const cleanTitle = (raw: string) => {
+/** `cmark_clean_title`: the title as the link node stores it. */
+export const cleanTitle = (raw: string) => {
 	const first = raw.charCodeAt(0);
 	const last = raw.charCodeAt(raw.length - 1);
 	const delimited = raw.length >= 2 && (

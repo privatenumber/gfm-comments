@@ -197,7 +197,8 @@ const matchEmailAutolink = (text: string, index: number) => {
 /**
  * Matches an inline link's `(destination "title")` tail after `]`.
  * `matchLinkTail` returns the end past `)`, or -1, and `inlineTarget` builds
- * the last match's destination and title from their source ranges.
+ * the last match's destination and title from their ranges. Without a title,
+ * the title range is empty at the destination's end.
  */
 export const createLinkTailMatcher = (text: string) => {
 	// `scan_spacechars` differs from the whitespace in a reference definition.
@@ -249,8 +250,8 @@ export const createLinkTailMatcher = (text: string) => {
 		}
 		destinationStart = destination;
 		destinationEnd = destinationClose;
-		titleStart = titleOpen;
-		titleEnd = title === -1 ? titleOpen : title;
+		titleStart = title === -1 ? destinationClose : titleOpen;
+		titleEnd = title === -1 ? destinationClose : title;
 		return end + 1;
 	};
 
@@ -260,6 +261,7 @@ export const createLinkTailMatcher = (text: string) => {
 			destination: text.slice(destinationStart, destinationEnd),
 			title: text.slice(titleStart, titleEnd),
 		}),
+		inlineRanges: () => [destinationStart, destinationEnd, titleStart, titleEnd] as const,
 	};
 };
 

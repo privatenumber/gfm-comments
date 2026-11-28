@@ -25,6 +25,7 @@ import { toAsciiLower } from './utils/ascii.ts';
 import { createForwardSearch } from './utils/forward-search.ts';
 
 export type { Comment };
+export { findLinks, type Link } from './links.ts';
 
 /**
  * Finds the HTML comments that GitHub renders when it displays `source` as

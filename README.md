@@ -70,6 +70,25 @@ for (const comment of findComments(markdown)) {
 
 Each comment also has the range of its text, without `<!--` and `-->`, a `nextLinePrefix` that keeps a following line in the same containers, and `onCommentLine`, which says whether it is on an HTML block line that starts with a comment. The prefix is an editing aid, not a rendering fact: it is built from the comment's containers to write at the start of a new line, not copied from the document. See the [Node.js API](./docs/node.md).
 
+### Find links
+
+`findLinks` returns the inline and reference links and images that GitHub renders, with the source ranges of each link, its text, and, for an inline link, its raw destination and title. The same rules apply: a link in a code span, a code block, an HTML block, raw HTML, a link destination, or an image description is not a link.
+
+```ts
+import { findLinks } from 'gfm-comments'
+
+const markdown = 'See [the guide](<docs/my guide.md> "Guide") and `[not](a-link)`.'
+
+for (const link of findLinks(markdown)) {
+    if (link.form === 'inline') {
+        console.log(link.type, link.url, markdown.slice(link.destinationStart, link.destinationEnd))
+    }
+}
+// link docs/my guide.md <docs/my guide.md>
+```
+
+`url` is the destination as GitHub's renderer stores it, with entities decoded and backslash escapes removed. A named entity whose first decoded byte is not ASCII, such as `&eacute;`, stays as source text, a [known gap](./notes/gfm-comments/known-gaps.md#known-gaps). To rewrite a link, replace the destination range in the source. Autolinks and footnote references are not returned. See the [Node.js API](./docs/node.md#findlinkssource).
+
 ### Use cases
 
 HTML comments are hidden when GitHub renders Markdown, so tools use them to store data in a file that still reads normally:
@@ -105,5 +124,5 @@ Measured on an Apple M2 Max with Node.js 26.13.0. Run the real files with `pnpm 
 
 ## Documentation
 
-- [Node.js API](./docs/node.md): the `findComments` function and the fields of each comment
+- [Node.js API](./docs/node.md): the `findComments` and `findLinks` functions and the fields of each result
 - [Agent skill](./skills/gfm-comments/SKILL.md): teaches coding agents how to use gfm-comments. pnpm links [agent skills](https://pnpm.io/agent-skills) into your project after you approve them.

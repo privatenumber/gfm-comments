@@ -1,12 +1,12 @@
 import { describe, test, expect } from 'manten';
-import { findComments } from '../../src/index.ts';
+import { findComments, findLinks } from '../../src/index.ts';
 import { lexBlocks } from '../../src/block/index.ts';
 import { contents } from '../utils/rendered.ts';
 
-const time = (source: string, iterations: number) => {
+const time = (source: string, iterations: number, scan: (source: string) => unknown) => {
 	const start = performance.now();
 	for (let iteration = 0; iteration < iterations; iteration += 1) {
-		findComments(source);
+		scan(source);
 	}
 	return (performance.now() - start) / iterations;
 };
@@ -19,17 +19,17 @@ const time = (source: string, iterations: number) => {
  * or a garbage collection affects them alike. There are 3 to 10 rounds, and
  * no new round starts after 0.5 seconds.
  */
-const bestTimes = (sources: string[]) => {
+const bestTimes = (sources: string[], scan: (source: string) => unknown = findComments) => {
 	// The first scan gives the JIT compiler time to optimize. A slow first scan
 	// of another source loses to its later samples.
-	time(sources[0], 1);
-	const iterations = Math.ceil(5 / Math.max(time(sources[0], 1), 0.01));
+	time(sources[0], 1, scan);
+	const iterations = Math.ceil(5 / Math.max(time(sources[0], 1, scan), 0.01));
 	const best = sources.map(() => Infinity);
 	const deadline = performance.now() + 500;
 	for (let round = 0; round < 10 && (round < 3 || performance.now() < deadline); round += 1) {
 		for (let step = 0; step < sources.length; step += 1) {
 			const index = round % 2 === 0 ? step : sources.length - 1 - step;
-			best[index] = Math.min(best[index], time(sources[index], iterations));
+			best[index] = Math.min(best[index], time(sources[index], iterations, scan));
 		}
 	}
 	return best;
@@ -309,6 +309,36 @@ describe('scaling', () => {
 		// and the budget's second block pass runs.
 		const content = (count: number) => `x [r] <!-- a -->old<!-- /a -->\n\n${'[r] x\n\n'.repeat(count)}[r]: ${'u'.repeat(1000)}\n`;
 		const [small, large] = bestTimes([content(4000), content(8000)]);
+		expect(large / small).toBeLessThan(3);
+	}, timing);
+
+	// findLinks reads every block with brackets, so its payloads need no comment.
+	test('findLinks scales linearly', () => {
+		for (const input of [
+			(n: number) => '['.repeat(n) + '](a "'.repeat(n),
+			(n: number) => '['.repeat(n) + '](<'.repeat(n),
+			(n: number) => '['.repeat(n) + '](a()'.repeat(n),
+			(n: number) => '['.repeat(n) + '![ '.repeat(n) + ']('.repeat(n),
+			(n: number) => '[[[['.repeat(n) + '[a](b)'.repeat(n),
+			// Images in one link's text, and in one image's description, which
+			// drops them.
+			(n: number) => `[${'![i](u) '.repeat(n)}](u)`,
+			(n: number) => `![${'![i](u) [l](u) '.repeat(n)}](u)`,
+			// Links in links: each `[d]` lets the next `](u)` close an outer opener.
+			(n: number) => `${'[a '.repeat(n)}${'[b](c) [d] ](u) '.repeat(n)}`,
+			(n: number) => `${'[r] '.repeat(n)}\n\n[r]: /u`,
+			(n: number) => `${'[^a] [x](u) '.repeat(n)}\n\n[^a]: ${'[y](u) '.repeat(n)}`,
+			(n: number) => `| a |\n| - |\n${'| [x](u\\|v) |\n'.repeat(n)}`,
+			(n: number) => `${'> [x\n'.repeat(n)}> ](u)`,
+		]) {
+			const [small, large] = bestTimes([input(5000), input(10_000)], findLinks);
+			expect(large).toBeLessThan(small * 3 + 20);
+		}
+	}, timing);
+
+	test('findLinks reference expansion slow path scales near linearly', () => {
+		const content = (count: number) => `${'[r] x\n\n'.repeat(count)}[r]: ${'u'.repeat(1000)}\n`;
+		const [small, large] = bestTimes([content(4000), content(8000)], findLinks);
 		expect(large / small).toBeLessThan(3);
 	}, timing);
 

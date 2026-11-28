@@ -14,7 +14,15 @@ pnpm oracle:build
 
 [build.sh](../../scripts/oracle/build.sh) downloads the cmark-gfm 0.29.0.gfm.13 tag archive, checks its SHA-256, and builds it with CMake into `node_modules/.cache/gfm-oracle/`. CMake 4 needs `-DCMAKE_POLICY_VERSION_MINIMUM=3.5` because cmark-gfm 0.29.0.gfm.13 declares an older minimum. It then compiles [batch.c](../../scripts/oracle/batch.c) and [fold-scalars.c](../../scripts/oracle/fold-scalars.c) against the build, and checks two outputs: the escaped `<title>` in `x <title>` shows that the tagfilter extension is active, and a fenced block with `js` renders as `<pre lang="js">`. A second run reuses the built cmark-gfm and only recompiles the two programs; delete the cache directory for a clean build. From a clean cache, the build took about 7 seconds on an Apple M2 Max on 2026-11-16.
 
-`batch.c` renders NUL-separated documents from stdin, so one process renders thousands of documents. It takes no arguments: it always enables `CMARK_OPT_UNSAFE`, `CMARK_OPT_GITHUB_PRE_LANG`, and `CMARK_OPT_FOOTNOTES`, and attaches the table, strikethrough, autolink, tagfilter, and tasklist extensions.
+`batch.c` renders NUL-separated documents from stdin, so one process renders thousands of documents. It always enables `CMARK_OPT_UNSAFE`, `CMARK_OPT_GITHUB_PRE_LANG`, and `CMARK_OPT_FOOTNOTES`, and attaches the table, strikethrough, autolink, tagfilter, and tasklist extensions. With the `links` argument, it prints links instead of HTML; see [Links mode](#links-mode).
+
+### Links mode
+
+`batch links` walks each document's tree and prints one record per link or image node, in tree order: its kind, url, and title, separated by U+001F and ended by U+001E. The url and title are the node's stored values, before the renderer escapes them. Nodes inside an image are left out, because the renderer writes them as the image's `alt` text. `renderLinks` in [oracle.ts](../../scripts/oracle/oracle.ts) reads the output, and [compare-links.ts](../../scripts/oracle/compare-links.ts) compares it with `findLinks`.
+
+The tree does not mark autolinks, which `findLinks` leaves out. A node gets the kind `autolink` when it has an empty title and one text child equal to its url, or to its url without `mailto:` or `http://`, and its source does not start with `[` at its start column. A bracket link can have that shape, as in `[http://a](http://a)`, so the `[` check is needed. Links mode adds `CMARK_OPT_SOURCEPOS` for that check only. It does not change the tree. Links mode also leaves out the tasklist extension, because GitHub does not read task syntax before links ([findLinks task-list markers](./links.md#task-list-markers)); HTML mode keeps it, so the `findComments` comparison is unchanged. Inline source positions in cmark-gfm 0.29.0.gfm.13 are approximate, so the comparison does not use them for offsets. With `--comrak <path>`, `compare-links.ts` cross-checks `start` and `end` against comrak's `sourcepos` instead; [findLinks verification](./links.md#verification) classifies the disagreements.
+
+`compare-links.ts` also checks these range invariants on every document: `start < textStart <= textEnd < end`; the range starts with `[`, or `![` for an image, and `textEnd` is at a `]`; an inline link's destination and title ranges are in order inside the link, and cleaning their source text gives `url` and `title`, where the source text matches the block text that `findLinks` cleans: a range with `\|` may also clean with the backslash removed, as in a table cell, and a title that crosses a line ending is not cleaned, because the source still holds the next line's indentation or container prefix, such as `> `; an empty title is at `destinationEnd`; and ranges are sorted by `start` and nest without crossing. It exits with 1 when `findLinks` throws or breaks an invariant.
 
 ## Scripts
 
@@ -22,8 +30,10 @@ The scripts are in [scripts/oracle/](../../scripts/oracle/). They are TypeScript
 
 | Script | Purpose |
 | --- | --- |
-| [oracle.ts](../../scripts/oracle/oracle.ts) | The library the others use: `render`, `renderGitHub`, `createRandom`, `commentNodes`, `gumboCommentNodes`, `closerKind`, `label`, `textOf`, and `loadScanner` |
+| [oracle.ts](../../scripts/oracle/oracle.ts) | The library the others use: `render`, `renderLinks`, `renderGitHub`, `createRandom`, `commentNodes`, `gumboCommentNodes`, `closerKind`, `label`, `textOf`, and `loadScanner` |
 | [compare.ts](../../scripts/oracle/compare.ts) | Compares the scanner with the oracle on generated documents, and checks the [range invariants](#range-invariants) |
+| [compare-links.ts](../../scripts/oracle/compare-links.ts) | Compares `findLinks` with the oracle's [links mode](#links-mode) on generated documents, checks its range invariants, and with `--comrak`, cross-checks offsets with comrak |
+| [fragments.ts](../../scripts/oracle/fragments.ts) | The fragment sets and the document generator that `compare.ts` and `compare-links.ts` share |
 | [show.ts](../../scripts/oracle/show.ts) | Prints the HTML, the oracle's comment nodes, and the scanner's comments for given documents |
 | [nodes.ts](../../scripts/oracle/nodes.ts) | Prints one line per document with the oracle's comment nodes and their closer kinds |
 | [validate.ts](../../scripts/oracle/validate.ts) | Compares the oracle's visible text with GitHub's `/markdown` API on generated documents |

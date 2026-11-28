@@ -31,6 +31,35 @@ export const render = (documents: string[]) => {
 	}).split('\0').slice(0, documents.length);
 };
 
+export type OracleLink = {
+	type: 'link' | 'image' | 'autolink';
+	url: string;
+	title: string;
+};
+
+/**
+ * The links and images of each document in cmark-gfm's tree, in tree order,
+ * without those inside an image. `autolink` marks a link with an autolink's
+ * shape; see batch.c.
+ */
+export const renderLinks = (documents: string[]): OracleLink[][] => {
+	if (!fs.existsSync(batch)) {
+		throw new Error('The oracle is not built. Run `pnpm oracle:build`.');
+	}
+	return execFileSync(batch, ['links'], {
+		input: documents.join('\0'),
+		maxBuffer: 2 ** 30,
+		encoding: 'utf8',
+	}).split('\0').slice(0, documents.length).map(output => output.split('\u001E').slice(0, -1).map((record) => {
+		const [type, url, title] = record.split('\u001F');
+		return {
+			type: type as OracleLink['type'],
+			url,
+			title,
+		};
+	}));
+};
+
 /**
  * Renders one document with GitHub's `/markdown` API in `gfm` mode, with the
  * `gh` CLI. Each call is one API request: send only synthetic documents.

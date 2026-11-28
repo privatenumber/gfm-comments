@@ -48,6 +48,7 @@ pnpm install
 | `pnpm lint` | Lint tracked files with lintroll |
 | `pnpm oracle:build` | Build the [GitHub oracle](notes/gfm-comments/github-oracle.md) into `node_modules/.cache/gfm-oracle/` |
 | `pnpm oracle:compare` | Compare the scanner with the GitHub oracle on generated documents |
+| `pnpm oracle:links` | Compare `findLinks` with the links and images in the GitHub oracle's tree on generated documents, check the reported ranges, and, with `--comrak <path>`, cross-check start and end offsets with comrak's source positions |
 | `pnpm oracle:stack` | Compare the scanner's SVG and MathML element stack with the [patched gumbo](notes/gfm-comments/github-oracle.md#patched-gumbo) on generated HTML blocks |
 | `pnpm size` | Bundle the package entry with esbuild and print minified, gzip, and per-module bytes |
 | `pnpm test` | Run the tests with Node.js native TypeScript support |
@@ -87,11 +88,11 @@ When exactness for an input class costs significant size or time, record a known
 
 ## Scope
 
-A change belongs in gfm-comments when it changes which comments GitHub renders, or the offsets and fields reported for them, including the synthesized `nextLinePrefix` editing aid.
+A change belongs in gfm-comments when it changes which comments GitHub renders, or the offsets and fields reported for them, including the synthesized `nextLinePrefix` editing aid. The same applies to the inline and reference links and images that `findLinks` reports: the scanner already resolves them to find comments, so `findLinks` reuses that work instead of adding a second parser.
 
 These belong elsewhere:
 
-- **Other Markdown nodes,** such as links, headings, and footnotes. The scanner resolves them internally to find comments, but reporting them would make gfm-comments a partial Markdown parser that must match GitHub on much more output. Use a Markdown parser for them.
+- **Other Markdown nodes,** such as headings, footnotes, and autolinks. Reporting them would make gfm-comments a partial Markdown parser that must match GitHub on much more output. Use a Markdown parser for them.
 - **Marker syntax and pairing,** such as `<!-- name -->` with `<!-- /name -->`. Each consumer defines its own markers.
 - **What a comment means.** gfm-comments reports what GitHub renders, and consumers decide what to do with it. For example, a linter can report a comment that runs to the end of the document, because it hides the rest of the page. `source.slice(comment.contentEnd, comment.end)` is the closer, and it is an empty string for such a comment.
 
@@ -230,7 +231,8 @@ The test workflow uses `ubuntu-latest`. Add other operating systems when the pac
 │   ├── render/                # Renderer output: links, code blocks, footnotes
 │   ├── utils/                 # Generic primitives
 │   ├── budget.ts              # Reference expansion budget
-│   └── index.ts               # Library entry point: findComments
+│   ├── links.ts               # findLinks
+│   └── index.ts               # Library entry point: findComments, re-exports findLinks
 ├── tests/
 │   ├── fixtures/              # Recorded GitHub /markdown probes
 │   ├── specs/                 # Test suites; rendering/ holds the GitHub rendering cases

@@ -305,6 +305,10 @@ per module, bytes in the minified bundle:
 
 That is 153 bytes minified and 22 bytes gzip above the 47,922 and 18,664 bytes after the speed changes. The two factories add their wrapper code and about 45 bytes of names that `keepNames` keeps for them, and `isDigit` becomes the 5 bytes longer `isAsciiDigit`. The rest was not attributed. One `pnpm bench:ab -- develop . --rounds=300` run compared all 135 inputs with 0 differences, at load average 17.77. The corpus ratio was 1.000, and the synthetic ratios were 0.975 to 0.999.
 
+## findLinks (2026-11-28)
+
+Adding `findLinks` left `findComments` within noise in a 300-round `pnpm bench:ab`, raised `pnpm size` to 53,738 bytes minified and 20,815 bytes gzip, and added 363 bytes minified to a bundle that imports only `findComments`. [findLinks performance](./links.md#performance) has the measurements, including `findLinks` on the corpus and on 1 MB adversarial inputs.
+
 ## Comparing two versions
 
 `pnpm bench:ab` accepts two git refs, two directories that contain `src/index.ts`, or one of each. It exports `src/` from a ref into a temporary directory, bundles each side with esbuild, imports both bundles in one process, and checks that they report the same comments on every input. It then warms up both sides and measures them in alternating order for each round, so a slow drift in machine load affects both sides.

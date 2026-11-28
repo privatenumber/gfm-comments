@@ -21,19 +21,10 @@ import { parseArgs } from 'node:util';
 import { micromark } from 'micromark';
 import { gfm, gfmHtml } from 'micromark-extension-gfm';
 import type { lexBlocks as LexBlocks } from '../../src/block/index.ts';
+import { fragmentSets, generate } from './fragments.ts';
 import {
-	closerKind, commentNodes, createRandom, label, loadScanner, render, type Kind,
+	closerKind, commentNodes, label, loadScanner, render, type Kind,
 } from './oracle.ts';
-
-const fragmentSets: Record<string, string[]> = {
-	foreign: ['<svg>', '</svg>', '<math>', '<![CDATA[', ']]>', '>', '</p>', '<p>', '- ', '> ', '</ul>', '</li>', '</h1>', '# ', '*', '| a |\n| - |\n| ', '<!-- a -->', '<!-- /a -->', 'x', ' ', '\n', '\n\n', '<div>\n'],
-	tables: ['| x |\n| - |\n| ', ' |', String.raw`\|`, '<!-- a -->', '<!-- /a -->', '`', String.raw`[x][r\|s]`, `\n\n${String.raw`[r\|s]: /u`}\n`, ' ', '\n', 'x', '<a title="', '">'],
-	refs: ['[', ']', '][', '[]', ']: /u\n', '\n\n[r]: /u\n', '[r]', '[R]', 'r', ' ', '\n', 'x <!-- a -->', 'x <!-- /a -->', '<!--', '-->', '!'],
-	links: ['[', '![', ']', '](', ')', '(', '<', '>', '"', '\'', ' ', '\n', '`', '\\', 'x <!-- a -->', 'x <!-- /a -->', '<!--', '-->', 'u', '<u>', '"t"', '[x](', '![x](', '[x', '![x', '<!-- a -->', '<!-- /a -->'],
-	autolink: ['x <!-- a -->', 'x <!-- /a -->', '<!--', '-->', '<', '>', '`', ' ', '\n', 'http', 'a', 'ab', ':', '@', '.', '-', 'b.c', 'x@', 'a.b-c', '<a@b.c>', '<http://x>', '<mailto:', '\\', '_', '+', 'a'.repeat(31), 'a'.repeat(63), '<a', '"', '=', '<!X', '<?', '<http://`', '<a`b@c.d>', '`', '``', '<ab:`>', '<a`@b>'],
-	footnotes: ['[^', '[^a]', '[^b]', '[^a', ']', '[', '\n\n[^a]: ', '\n\n[^b]: ', '\n    ', '\n', '\n\n', ' ', 'x', 'x <!-- a -->', 'x <!-- /a -->', '<!--', '-->', '<!-- a -->', '<!-- /a -->', '`', '- ', '> ', '\n<div>\n', '<a title="', '">', String.raw`\^`, '&Hat;', '![', '](u)', '*', '[r]', '\n\n[r]: /u\n', '\n```\n', '\t', 'b'],
-	rich: ['x <!-- a -->', 'x <!-- /a -->', '<!-- a -->', '<!--', '-->', '<!-->', '<!--->', ' --->', '\n', '\n', '\n\n', ' ', 'text', '`', '``', '\n```\n', '\n~~~\n', '\n    ', '  ', '> ', '- ', '1. ', '2. ', '| - |', '|', '# ', '\n===\n', '\n---\n', '\n***\n', '\\', '<div>', '\n<div>\n', '<span>', '\n<span>\n', '<pre>', '</pre>', '<?x', '?>', '<!X', '>', '<a title="', '">', '\t', '[x]: ', '&lt;'],
-};
 
 const { values } = parseArgs({
 	options: {
@@ -94,30 +85,6 @@ const { lexBlocks } = await import(new URL('block/index.ts', scanner.url).href).
 if (!lexBlocks) {
 	console.log('No block/index.ts beside the scanner: skipping the footnote definition check');
 }
-
-const generate = (fragments: string[], count: number, seed: number) => {
-	const random = createRandom(seed);
-	const documents: string[] = [];
-	for (let i = 0; i < count; i += 1) {
-		let document = '';
-		let marker = 0;
-		const length = 2 + random(14);
-		for (let j = 0; j < length; j += 1) {
-			const fragment = fragments[random(fragments.length)];
-			if (fragment === '<!--') {
-				marker += 1;
-				document += `<!--o${marker}q`;
-			} else {
-				document += fragment;
-			}
-		}
-		documents.push(document.replaceAll(/(<!-- \/?a)( -->)/g, (_, open: string, close: string) => {
-			marker += 1;
-			return `${open}${marker}${close}`;
-		}));
-	}
-	return documents;
-};
 
 const footnoteList = '<section class="footnotes" data-footnotes>';
 

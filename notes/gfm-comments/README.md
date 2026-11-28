@@ -11,6 +11,7 @@ Project decisions and the evidence behind them.
 - [html-tokenizer.md](./html-tokenizer.md): GitHub's HTML handling, where a comment ends, and where a comment starts its line.
 - [reference-budget.md](./reference-budget.md): why block events are replayed, and the cap on bytes that resolved references expand to.
 - [footnotes.md](./footnotes.md): footnote rendering, ordering, and the disjoint reported ranges.
+- [links.md](./links.md): how `findLinks` reuses the scanner's link parser, what it reports and leaves out, its offsets and values, and its verification.
 - [known-gaps.md](./known-gaps.md): the forms still read differently than GitHub reads them.
 - [linear-time.md](./linear-time.md): the adversarial-input threat model, the linear-time rules, and the corpus and scaling measurements.
 - [verification.md](./verification.md): the local oracle, its comparison rules, and the fuzz results.

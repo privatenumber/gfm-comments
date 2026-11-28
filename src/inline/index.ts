@@ -81,10 +81,30 @@ export type InlineLinks = {
 };
 
 /**
+ * A link or image that renders, with offsets into the lexed text. `ranges`
+ * holds an inline link's destination and title start and end, and is
+ * undefined for a reference link.
+ */
+export type InlineLink = {
+	image: boolean;
+	start: number;
+	textStart: number;
+	textEnd: number;
+	end: number;
+	ranges: readonly [number, number, number, number] | undefined;
+	target: LinkTarget;
+};
+
+/**
  * Calls `emit` with the start and end of each raw HTML span in `text`, in order.
  * `lookupLabel` returns the definition of a reference label, or undefined.
  * Without `footnotes`, every footnote reference is undefined. An undefined
  * reference still drops the inlines in its brackets.
+ *
+ * With `found`, it appends each link and image that renders, in the order
+ * their brackets close. A link closes after the images in its text, and
+ * anything in an image description or a footnote reference is removed when
+ * that closes.
  */
 export const lexInline = <T>(
 	text: string,
@@ -93,6 +113,7 @@ export const lexInline = <T>(
 	element?: (name: 'em' | 'strong' | 'del', open: boolean) => void,
 	footnotes?: InlineFootnotes<T>,
 	links?: InlineLinks,
+	found?: InlineLink[],
 ) => {
 	const matchRawHtml = createRawHtmlMatcher(text);
 
@@ -149,7 +170,7 @@ export const lexInline = <T>(
 		return runStarts[next] + length;
 	};
 
-	const { matchLinkTail, inlineTarget } = createLinkTailMatcher(text);
+	const { matchLinkTail, inlineTarget, inlineRanges } = createLinkTailMatcher(text);
 	// The definition that `matchReference` matched last, or undefined after
 	// `matchLinkTail` matched an inline link. A span builds its target lazily.
 	let linkTarget: LinkTarget | undefined;
@@ -168,6 +189,7 @@ export const lexInline = <T>(
 		caret: number;
 		boundaryStart: number;
 		referenceStart: number;
+		foundStart: number;
 	}[] = [];
 	// Raw HTML spans and generated elements, held while a bracket or emphasis
 	// is unresolved. A link opener stays `pending` until its bracket closes.
@@ -223,6 +245,7 @@ export const lexInline = <T>(
 			caret,
 			boundaryStart: boundaries.length,
 			referenceStart: references?.length ?? 0,
+			foundStart: found?.length ?? 0,
 		});
 		if (link) {
 			spans.push(link);
@@ -426,6 +449,20 @@ export const lexInline = <T>(
 					footnote = end === -1 && opener.caret !== -1 && opener.caret < index - 1;
 				}
 				if (end !== -1) {
+					if (found) {
+						if (opener.image) {
+							found.length = opener.foundStart;
+						}
+						found.push({
+							image: opener.image,
+							start: opener.position - (opener.image ? 2 : 1),
+							textStart: opener.position,
+							textEnd: index - 1,
+							end,
+							ranges: linkTarget ? undefined : inlineRanges(),
+							target: linkTarget ?? inlineTarget(),
+						});
+					}
 					index = end;
 					emphasis?.process(opener.position);
 					// Without a span, the opening markup was written in the data state.
@@ -451,6 +488,9 @@ export const lexInline = <T>(
 					}
 				} else if (footnote) {
 					addReference(opener);
+					if (found) {
+						found.length = opener.foundStart;
+					}
 				}
 				// A completed link, image, or reference ends an outer label.
 				if ((end !== -1 || footnote) && carets > 0 && tracksLabels) {
