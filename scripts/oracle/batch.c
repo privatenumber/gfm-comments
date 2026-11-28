@@ -37,6 +37,23 @@ static int is_autolink(cmark_node *node, const char *buf, size_t len, const size
       && !(strncmp(url, "http://", 7) == 0 && strcmp(url + 7, text) == 0)) {
     return 0;
   }
+  // A bracket link needs `[` + text + `]` in the source. Without it, the node
+  // is an autolink, whatever its start position says. The positions are
+  // checked only otherwise, because they can point at another line: after
+  // `* [a](u) -\n  b <<t@p.co>> c\n* [x](y)`, the email autolink starts at
+  // the next item's `[`.
+  size_t text_len = strlen(text);
+  int bracketed = 0;
+  for (const char *at = buf; (at = memchr(at, '[', len - (size_t)(at - buf))); at++) {
+    size_t rest = len - (size_t)(at - buf);
+    if (rest > text_len + 1 && memcmp(at + 1, text, text_len) == 0 && at[text_len + 1] == ']') {
+      bracketed = 1;
+      break;
+    }
+  }
+  if (!bracketed) {
+    return 1;
+  }
   int line = cmark_node_get_start_line(node);
   int column = cmark_node_get_start_column(node);
   if (line < 1 || line > line_count || column < 1) {
