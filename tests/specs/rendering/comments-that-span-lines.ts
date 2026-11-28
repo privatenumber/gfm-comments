@@ -124,6 +124,16 @@ describe('comments that span lines', () => {
 		]);
 	});
 
+	test('a list item whose only paragraph is a reference definition closes at its second blank line', () => {
+		expect(rendered('- [r]: /u\n\n\n    <!-- b -->')).toStrictEqual([]);
+		const inItem = {
+			nextLinePrefix: '  ',
+			onCommentLine: true,
+		};
+		expect(rendered('- [r]: /u\n\n    <!-- b -->')).toStrictEqual([[15, ' b ', inItem]]);
+		expect(rendered('- # h\n  [r]: /u\n\n\n    <!-- b -->')).toStrictEqual([[22, ' b ', inItem]]);
+	});
+
 	test('an HTML block ends at the end of its list item', () => {
 		expect(rendered('- <div>\n-\ntext <!-- note\n\n<!-- a -->old<!-- /a -->')).toStrictEqual([
 			[26, ' a ', { onCommentLine: true }],

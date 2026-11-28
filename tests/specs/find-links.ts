@@ -171,6 +171,12 @@ describe('findLinks', () => {
 			// The completed link disables the outer opener, so its `]` is text.
 			expect(summarize('[^a [x](u)]')).toStrictEqual([['link', '[x](u)', 'u']]);
 		});
+
+		test('a list item that holds only a reference definition closes at its second blank line', () => {
+			// GitHub renders the first source as an empty item and an indented code block.
+			expect(summarize('- [r]: /u\n\n\n    [y](u)')).toStrictEqual([]);
+			expect(summarize('- [r]: /u\n\n    [y](u)')).toStrictEqual([['link', '[y](u)', 'u']]);
+		});
 	});
 
 	describe('nesting', () => {
