@@ -82,6 +82,29 @@ comrak 1.2.0 fixes both position bugs: on 2026-11-28 it reported `2:1-2:3` for `
 
 **`findComments` is unchanged.** `pnpm oracle:compare` gives the same counts as before: `foreign` 19, 27, and 23, `footnotes` 4, 3, and 2, `rich` 0, 4, and 1, and 0 on the other sets.
 
+## Other link extractors
+
+`pnpm bench` and `pnpm oracle:links --approach` compare `findLinks` with a regular expression, [marked](https://github.com/markedjs/marked), and [mdast-util-from-markdown](https://github.com/syntax-tree/mdast-util-from-markdown) with [mdast-util-gfm](https://github.com/syntax-tree/mdast-util-gfm), the parser behind remark. These two are chosen because link tools use them. [markdown-link-check](https://github.com/tcort/markdown-link-check) 3.15.0 reads links with markdown-link-extractor 4.0.4, which depends on `marked`, and [linkinator](https://github.com/JustinBeckwith/linkinator) 8.1.0 also depends on `marked`. [remark-validate-links](https://github.com/remarkjs/remark-validate-links) 13.1.0 runs on mdast. These versions and dependencies are from `npm view` on 2026-11-29. Of the parsers, only mdast gives source offsets.
+
+**Grading.** Each approach returns the type and url of each link and image, and these are compared with the oracle's links and images per document as a multiset. Autolinks are left out on both sides, because `findLinks` does not report them. In marked, an autolink is a `link` token whose `raw` does not start with `[`. In mdast, it is a `link` node without a position, which the GFM literal autolink extension creates, or one whose source does not start with `[`. mdast keeps reference links as `linkReference` and `imageReference` nodes, so they are resolved through the first `definition` with the same `identifier`.
+
+**Results on 2026-11-29** (marked 18.3.0, mdast-util-from-markdown 2.1.0, mdast-util-gfm 3.1.0, markdown-it 15.0.3, commonmark 0.31.2, Node.js 26.13.0, Apple M2 Max, load average about 1.6). The real files are the 636 `.md` files in `node_modules` that contain `[` and `]`, with 5,026,253 characters and 22,884 links and images. The generated documents are 20,000 per set at seed 7. Each cell is the number of wrong or missing links:
+
+| Approach | Real files | `linkforms` | `refs` | `links` | `rich` | Real files, median |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Regular expression | 5,683 | 3,961 | 7,588 | 952 | 9 | 5 ms |
+| `findLinks` | 0 | 22 | 0 | 0 | 0 | 76 ms |
+| marked | 0 | 644 | 0 | 37 | 4 | 178 ms |
+| mdast | 0 | 324 | 297 | 30 | 0 | 2,273 ms |
+| markdown-it | 16 | 4,023 | 45 | 762 | 6 | 219 ms |
+| commonmark.js | 390 | 4,023 | 7 | 759 | 8 | 98 ms |
+
+On the real files, mdast's start and end offsets equal `findLinks`'s for all 22,884 links. The real files cannot separate `findLinks`, marked, and mdast, so the generated documents carry the accuracy comparison. The 22 `findLinks` mismatches in `linkforms` are the named-entity gap in [Known gaps](./known-gaps.md#known-gaps).
+
+**Rejected: markdown-it and commonmark.js.** Both percent-encode the destination before they store it (`normalizeLink` in markdown-it and `normalizeURI` in commonmark.js), so `&eacute;` becomes `%C3%A9`. A url comparison then grades encoding, not which links exist, which explains most of their `linkforms` and `links` mismatches. Neither gives inline source offsets, and marked already represents the parsers without offsets. commonmark.js also has no autolink flag, so its counts include extension autolinks. Reconsider them if the grading compares positions or decoded URLs.
+
+The scratch scripts that produced this table are not kept. `pnpm bench` and `pnpm oracle:links --approach` reproduce the included approaches.
+
 ## Performance
 
 Measured on 2026-11-28 on an Apple M2 Max with Node.js 26.13.0, at a load average of about 11.
