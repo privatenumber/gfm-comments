@@ -142,7 +142,8 @@ type Leaf =
 		nextLinePrefix: string;
 		// Set when the paragraph failed to become a table header.
 		tableVisited: boolean;
-		// Whether the enclosing list item had a child before this one.
+		// Whether the enclosing list item had a child before this one. Read
+		// only for a paragraph that its definitions remove; a heading keeps text.
 		itemHadChild: boolean;
 	}
 	| {
