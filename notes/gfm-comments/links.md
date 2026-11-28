@@ -88,22 +88,22 @@ comrak 1.2.0 fixes both position bugs: on 2026-11-28 it reported `2:1-2:3` for `
 
 **Grading.** Each approach returns the type and url of each link and image, and these are compared with the oracle's links and images per document as a multiset. Autolinks are left out on both sides, because `findLinks` does not report them. In marked, an autolink is a `link` token whose `raw` does not start with `[`. In mdast, it is a `link` node without a position, which the GFM literal autolink extension creates, or one whose source does not start with `[`. mdast keeps reference links as `linkReference` and `imageReference` nodes, so they are resolved through the first `definition` with the same `identifier`.
 
-**Results on 2026-11-29** (marked 18.3.0, mdast-util-from-markdown 2.1.0, mdast-util-gfm 3.1.0, markdown-it 15.0.3, commonmark 0.31.2, Node.js 26.13.0, Apple M2 Max, load average about 1.6). The real files are the 636 `.md` files in `node_modules` that contain `[` and `]`, with 5,026,253 characters and 22,884 links and images. The generated documents are 20,000 per set at seed 7. Each cell is the number of wrong or missing links:
+**Results on 2026-11-29** (marked 18.3.0, mdast-util-from-markdown 2.1.0, mdast-util-gfm 3.1.0, Node.js 26.13.0, Apple M2 Max). The first four rows are from `pnpm bench --function findLinks` and `pnpm oracle:links --approach <name> --seed 7`, at a load average of about 2 to 3. Their real files are the 638 `.md` files in `node_modules` that contain `[` and `]`, with 5,031,874 characters and 22,907 links and images, and their time is mitata's mean. The markdown-it 15.0.3 and commonmark 0.31.2 rows are from a scratch run earlier the same day, at a load average of about 1.6. Their real files are the 636 files from before `marked` became a devDependency and added its own Markdown files, with 5,026,253 characters and 22,884 links and images, and their time is the median of 7 rounds. The generated documents are 20,000 per set at seed 7. Each count is the number of wrong or missing links:
 
-| Approach | Real files | `linkforms` | `refs` | `links` | `rich` | Real files, median |
+| Approach | Real files | `linkforms` | `refs` | `links` | `rich` | Real files, time |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Regular expression | 5,683 | 3,961 | 7,588 | 952 | 9 | 5 ms |
-| `findLinks` | 0 | 22 | 0 | 0 | 0 | 76 ms |
-| marked | 0 | 644 | 0 | 37 | 4 | 178 ms |
-| mdast | 0 | 324 | 297 | 30 | 0 | 2,273 ms |
-| markdown-it | 16 | 4,023 | 45 | 762 | 6 | 219 ms |
-| commonmark.js | 390 | 4,023 | 7 | 759 | 8 | 98 ms |
+| Regular expression | 5,701 | 3,961 | 7,588 | 952 | 9 | 4.43 ms |
+| `findLinks` | 0 | 22 | 0 | 0 | 0 | 84.0 ms |
+| marked | 0 | 644 | 0 | 37 | 4 | 182 ms |
+| mdast | 0 | 324 | 297 | 30 | 0 | 2,150 ms |
+| markdown-it (scratch run) | 16 | 4,023 | 45 | 762 | 6 | 219 ms |
+| commonmark.js (scratch run) | 390 | 4,023 | 7 | 759 | 8 | 98 ms |
 
-On the real files, mdast's start and end offsets equal `findLinks`'s for all 22,884 links. The real files cannot separate `findLinks`, marked, and mdast, so the generated documents carry the accuracy comparison. The 22 `findLinks` mismatches in `linkforms` are the named-entity gap in [Known gaps](./known-gaps.md#known-gaps).
+The generated counts of the first four rows equal the scratch run's; on the real files, the regular expression went from 5,683 to 5,701 because marked's README added 23 links, 18 of which it gets wrong. On the real files, mdast's start and end offsets equal `findLinks`'s for all 22,907 links. The real files cannot separate `findLinks`, marked, and mdast, so the generated documents carry the accuracy comparison. The 22 `findLinks` mismatches in `linkforms` are the named-entity gap in [Known gaps](./known-gaps.md#known-gaps).
 
 **Rejected: markdown-it and commonmark.js.** Both percent-encode the destination before they store it (`normalizeLink` in markdown-it and `normalizeURI` in commonmark.js), so `&eacute;` becomes `%C3%A9`. A url comparison then grades encoding, not which links exist, which explains most of their `linkforms` and `links` mismatches. Neither gives inline source offsets, and marked already represents the parsers without offsets. commonmark.js also has no autolink flag, so its counts include extension autolinks. Reconsider them if the grading compares positions or decoded URLs.
 
-The scratch scripts that produced this table are not kept. `pnpm bench` and `pnpm oracle:links --approach` reproduce the included approaches.
+`pnpm bench --function findLinks` reproduces the real-file counts, times, and the offset comparison. `pnpm oracle:links --approach <regex|marked|mdast> --seed 7` prints the wrong or missing links of each set on its run lines, and its summary counts documents with any mismatch. For `findLinks`, `pnpm oracle:links --seed 7` also compares titles and counts documents: its 11 `linkforms` mismatches are the 22 wrong or missing links above. Both need `pnpm oracle:build`. The scratch script behind the markdown-it and commonmark.js rows is not kept.
 
 ## Performance
 
@@ -111,13 +111,19 @@ Measured on 2026-11-28 on an Apple M2 Max with Node.js 26.13.0, at a load averag
 
 **`findComments`.** `pnpm bench:ab -- develop . --rounds=300` gave a corpus ratio of 1.004 and ratios of 0.971 to 1.003 on the synthetic workloads, with 0 of 135 inputs differing. That is within the noise floor in [Comparing two versions](./performance.md#comparing-two-versions). The optional `found` parameter adds a check per bracket and per closed link, and nothing else.
 
-**`findLinks`.** A scratch script timed medians of alternating rounds:
+**`findLinks`.** `pnpm bench:time` on 2026-11-29, at a load average of about 2, gave these medians. Each function has its own corpus, as [bench/functions.ts](../../bench/functions.ts) defines, so each corpus row has one time:
 
 | Input | Characters | `findLinks` | `findComments` | Links |
 | --- | ---: | ---: | ---: | ---: |
-| Corpus, 128 files with `<!--` | 1,882,743 | 32.3 ms | 10.8 ms | 11,491 |
-| Every `.md` file in `node_modules`, 676 files | 5,090,948 | 74.7 ms | 12.3 ms | 22,884 |
-| `inline-links` workload | 70,856 | 1.47 ms | 1.27 ms | 1,500 |
+| `findLinks` corpus, 638 files with `[` and `]` | 5,031,874 | 83.66 ms | | 22,907 |
+| `findComments` corpus, 128 files with `<!--` | 1,882,743 | | 9.31 ms | |
+| `inline-links` workload | 70,856 | 1.54 ms | 0.71 ms | 1,500 |
+| `reference-links` workload | 102,201 | 6.43 ms | 3.47 ms | 1,799 |
+| `bracket-text` workload | 115,119 | 7.09 ms | 3.56 ms | 500 |
+| `container-links` workload | 95,039 | 3.39 ms | 1.51 ms | 2,420 |
+| `escaped-destinations` workload | 74,089 | 2.15 ms | 0.67 ms | 2,400 |
+
+`pnpm bench:time --function findLinks` measured the `findLinks` corpus at 75.56 ms about three minutes earlier, so the corpus time moved by about 10% between two runs at this load. The [findLinks baseline](./performance.md#findlinks-baseline-2026-11-29) has the full output and the CPU profile. In a scratch check, doubling the repetition count of each of the four link workloads, which multiplies its characters by 2.01 to 2.02, multiplied both functions' times by 2.00 to 2.13.
 
 `findLinks` is slower than `findComments` on real files because it lexes every block that has brackets, while `findComments` skips blocks without `<` and documents without `<!--`. A document without `[` and `]` costs one `includes` call.
 

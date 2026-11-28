@@ -10,14 +10,16 @@ In the [baseline](#baseline-2026-11-17) of 2026-11-17, the scanner takes 12.80 m
 | --- | --- | --- |
 | `pnpm size` | Minified and gzip bytes of a bundled `src/index.ts` built with pkgroll's esbuild minify options, and bytes per module from the metafile | [bench/size/index.ts](../../bench/size/index.ts), [bench/size/bundle.ts](../../bench/size/bundle.ts) |
 | `pnpm bench:time [--rounds=100]` | Median and minimum wall time for the corpus and each synthetic workload | [bench/timing.ts](../../bench/timing.ts), [bench/inputs/corpus.ts](../../bench/inputs/corpus.ts), [bench/inputs/workloads.ts](../../bench/inputs/workloads.ts) |
-| `pnpm bench:ab -- <base> <candidate> [--rounds=300] [--warmup=10]` | Paired median time and median per-round ratio for two git refs or directories | [bench/ab.ts](../../bench/ab.ts) |
+| `pnpm bench:ab -- <base> <candidate> [--rounds=300] [--warmup=10]` | Paired median time and median per-round ratio for two git refs or directories, after checking that both report the same results | [bench/ab.ts](../../bench/ab.ts) |
 | `pnpm bench:profile [--cpu-passes=50] [--heap-passes=20]` | CPU self time by source module and allocated bytes by function | [bench/profile.ts](../../bench/profile.ts) |
+
+The four `pnpm bench*` scripts take a repeatable `--function <findComments|findLinks>` option and run both functions without it, `findComments` first, with one section of output for each. [bench/functions.ts](../../bench/functions.ts) lists the functions, the corpus filter of each, and how `pnpm bench:ab` compares their results.
 
 `esbuild` is a direct devDependency at `^0.28.2`; the lockfile resolves `esbuild 0.28.2`, the version pkgroll resolved when this baseline was recorded, and [bench/size/bundle.ts](../../bench/size/bundle.ts) imports it normally.
 
 The size budget lives in [bench/size/budget.ts](../../bench/size/budget.ts) and [tests/specs/size.ts](../../tests/specs/size.ts) enforces it in `pnpm test`. The budget is the 2026-11-17 measurement after the [implicit close fix](./html-tokenizer.md#github-html-handling), 51,294 bytes minified and 19,969 bytes gzip, plus about 2%: 52,320 and 20,370 bytes. The integration point fix set it at 49,575 and 19,310 bytes, and the [cleanup](#cleanup-2026-11-17) at 48,455 and 18,897 bytes. The [baseline](#baseline-2026-11-17) below keeps the budget it was recorded with.
 
-The corpus is every `.md` file under `node_modules/.pnpm/` that contains `<!--`, deduplicated by content and read in path order, as [bench/index.ts](../../bench/index.ts) does. At this lockfile it is 128 files, 1,882,743 characters, and 264 comments. It changes with `pnpm-lock.yaml`, so the sizes below move when dependencies do.
+The corpus is every `.md` file under `node_modules/.pnpm/` that contains `<!--`, deduplicated by content and read in path order, as [bench/index.ts](../../bench/index.ts) does. At this lockfile it is 128 files, 1,882,743 characters, and 264 comments. It changes with `pnpm-lock.yaml`, so the sizes below move when dependencies do. The `findLinks` corpus is the files that contain both `[` and `]` instead; see the [findLinks baseline](#findlinks-baseline-2026-11-29).
 
 The synthetic workloads in [bench/inputs/workloads.ts](../../bench/inputs/workloads.ts) are built from explicit repetition counts, with no randomness and no lockfile input. They isolate one construct each:
 
@@ -30,6 +32,12 @@ The synthetic workloads in [bench/inputs/workloads.ts](../../bench/inputs/worklo
 | `html-blocks` | HTML blocks with attributes, details, and SVG CDATA | 76,248 | 1,200 |
 | `adversarial-nesting` | Unmatched delimiters, open brackets, nested SVG, and open attributes | 35,063 | 2 |
 | `long-plain-text` | Prose with no Markdown constructs except a few comments | 358,112 | 9 |
+| `reference-links` | Reference definitions with titles, angle brackets, and duplicate labels, and full, collapsed, shortcut, and undefined references | 102,201 | 360 |
+| `bracket-text` | Task-list markers, `a[0]`-style text, footnotes, and shortcut references without definitions | 115,119 | 500 |
+| `container-links` | Links and images in tables with `\|`, blockquotes, and nested lists, with text that crosses `> ` lines | 95,039 | 440 |
+| `escaped-destinations` | Destinations and titles with named, decimal, and hex entities, backslash escapes, and `<...>` | 74,089 | 300 |
+
+The last four were added on 2026-11-29 for `findLinks`. Each also has comments, so `findComments` measures them too.
 
 ## Baseline (2026-11-17)
 
@@ -309,6 +317,92 @@ That is 153 bytes minified and 22 bytes gzip above the 47,922 and 18,664 bytes a
 
 Adding `findLinks` left `findComments` within noise in a 300-round `pnpm bench:ab`, raised `pnpm size` to 53,738 bytes minified and 20,815 bytes gzip, and added 363 bytes minified to a bundle that imports only `findComments`. [findLinks performance](./links.md#performance) has the measurements, including `findLinks` on the corpus and on 1 MB adversarial inputs.
 
+## findLinks baseline (2026-11-29)
+
+The first `findLinks` measurements with the bench scripts, after `--function` and the four link workloads were added.
+
+Environment:
+
+- Date: `date '+%a %b %-d %R %Z %Y'` printed `Sun Nov 29 01:09 JST 2026` (`2026-11-28T16:09Z`).
+- Machine: Apple M2 Max, `Darwin 27.0.0` from `uname -sr`, macOS 27.0.1 from `sw_vers -productVersion`.
+- Runtime: Node.js `v26.13.0`, V8 `14.6.202.34-node.40`.
+- Scanner source: `src/` as of `develop` at 4133caa; the branch commit 2e91443 that `commit` prints changes only notes and oracle scripts. The harness files were uncommitted when these measurements ran.
+- Load average: `2.66 3.07 2.56` when `pnpm bench:time` started.
+
+The `findLinks` corpus is every `.md` file under `node_modules/.pnpm/` that contains both `[` and `]`, deduplicated and ordered as the `findComments` corpus is. At this lockfile it is 638 files, 5,031,874 characters, and 22,907 links and images. It is larger than the 636 files of the [comparison with other link extractors](./links.md#other-link-extractors) because adding `marked` as a devDependency added its Markdown files.
+
+### Timing
+
+```sh
+pnpm bench:time --function findLinks
+```
+
+```text
+date 2026-11-28T16:09:47.367Z
+node v26.13.0, Apple M2 Max, darwin 27.0.0
+commit 2e91443, load average 2.66 3.07 2.56
+rounds 100, warmup at least 250 ms per input
+
+findLinks
+corpus 638 files, 5,031,874 characters, 22,907 links
+
+input                           chars       median         min     ns/char      links
+corpus                      5,031,874     75.56 ms    74.21 ms  15.02 ns/char     22,907
+comment-dense                 134,670      0.00 ms     0.00 ms  0.02 ns/char          0
+blockquote-list                81,959      1.80 ms     1.71 ms  21.92 ns/char        800
+tables                        121,956      0.00 ms     0.00 ms  0.02 ns/char          0
+inline-links                   70,856      1.49 ms     1.42 ms  20.96 ns/char      1,500
+html-blocks                    76,248      0.54 ms     0.54 ms  7.08 ns/char          0
+adversarial-nesting            35,063      0.00 ms     0.00 ms  0.03 ns/char          0
+long-plain-text               358,112      0.01 ms     0.01 ms  0.02 ns/char          0
+reference-links               102,201      5.90 ms     5.73 ms  57.75 ns/char      1,799
+bracket-text                  115,119      6.96 ms     6.69 ms  60.50 ns/char        500
+container-links                95,039      3.40 ms     3.16 ms  35.77 ns/char      2,420
+escaped-destinations           74,089      2.04 ms     1.95 ms  27.50 ns/char      2,400
+```
+
+The workloads without `[` or `]` (`comment-dense`, `tables`, and `long-plain-text`) and `adversarial-nesting`, which has `[` but no `]`, take about 0.01 ms: `findLinks` returns after two `includes` calls. `html-blocks` has brackets only in its CDATA sections, so it pays for the block phase and reports no links. The four link workloads cost 27.5 to 60.5 ns per character, compared with 9.1 to 33.9 ns per character for `findComments` on the same sources in a `pnpm bench:time` run a few minutes later. The highest are `reference-links` and `bracket-text`, where nearly every block has brackets to lex.
+
+### CPU self time
+
+```sh
+pnpm bench:profile --function findLinks
+```
+
+```text
+CPU self time, 50 corpus passes, 4124.29 ms, 22,907 links, 100 us sampling
+ 19.3%   794.40 ms  src/block/index.ts
+ 17.8%   732.24 ms  src/inline/index.ts
+ 12.8%   528.89 ms  src/render/link.ts
+ 12.4%   512.27 ms  src/references/definition.ts
+ 12.1%   497.87 ms  src/links.ts
+  7.0%   286.72 ms  src/inline/links.ts
+  5.2%   212.52 ms  src/render/escape.ts
+  2.0%    80.42 ms  src/block/line.ts
+  1.7%    69.17 ms  src/utils/forward-search.ts
+  1.5%    61.12 ms  src/references/label.ts
+  1.3%    55.11 ms  src/utils/ascii.ts
+  1.3%    54.26 ms  (garbage collector)
+  1.2%    50.29 ms  src/budget.ts
+  0.9%    37.24 ms  src/block/table.ts
+  0.6%    25.25 ms  src/inline/text.ts
+  0.6%    23.08 ms  src/block/block-starts.ts
+  0.5%    20.44 ms  src/utils/utf8.ts
+  0.4%    18.16 ms  (node builtins)
+  0.4%    16.86 ms  (program)
+  0.3%    10.64 ms  src/inline/bare-autolink.ts
+  0.2%    10.12 ms  src/block/filter.ts
+  0.2%     7.63 ms  src/inline/footnote-reference.ts
+  0.2%     7.61 ms  bench/inputs/corpus.ts
+  0.1%     5.24 ms  src/block/html-block.ts
+  0.1%     3.10 ms  src/html/tag.ts
+  0.1%     2.70 ms  src/inline/raw-html.ts
+  0.0%     0.61 ms  src/render/entities.ts
+  0.0%     0.32 ms  src/utils/unicode.ts
+```
+
+The same run allocated 119.54 MB per corpus pass, 30.2% of it in `walkClean` in `src/render/link.ts`, 22.6% in `lexInline`, and 15.2% in `findLinks`. The block phase is `block/index.ts` plus `block/line.ts`, `block/table.ts`, `block/block-starts.ts`, and `block/html-block.ts`: 22.9% together. The inline phase is 24.8% (`inline/index.ts` and `inline/links.ts`), reference definitions 12.4%, and URL and title cleaning 18.0% (`render/link.ts` and `render/escape.ts`).
+
 ## Comparing two versions
 
 `pnpm bench:ab` accepts two git refs, two directories that contain `src/index.ts`, or one of each. It exports `src/` from a ref into a temporary directory, bundles each side with esbuild, imports both bundles in one process, and checks that they report the same comments on every input. It then warms up both sides and measures them in alternating order for each round, so a slow drift in machine load affects both sides.
@@ -357,4 +451,4 @@ An esbuild update can change minifier output by a small amount without a source 
 - The absolute times are wall-clock times from a machine with other work running. Use the minimum for a lower bound and paired runs for a comparison.
 - The profiler and heap sampler add overhead and sample rather than count every event. The module percentages and per-function allocations are for finding hot spots and ranking changes, not for byte-exact accounting.
 - Allocation totals include objects that GC collected during the profile, which is what "allocated per pass" means here. They are not retained heap and do not predict peak RSS.
-- `pnpm bench`, the oracle-graded benchmark, is unchanged and still requires `pnpm oracle:build`. The new scripts do not build or call the oracle.
+- `pnpm bench`, the oracle-graded benchmark, still requires `pnpm oracle:build`. The other scripts do not build or call the oracle.

@@ -98,13 +98,13 @@ HTML comments are hidden when GitHub renders Markdown, so tools use them to stor
 
 ## Accuracy and speed
 
-`findComments` is fast because it:
+`findComments` and `findLinks` are fast because they:
 
-- scans the source in order without building a syntax tree or rendering HTML, and reads the blocks a second time only when the document has footnote definitions or its references can reach GitHub's expansion limit
-- returns at once when the source has no `<!--`, and skips detailed inline parsing in text without a `<`, because raw HTML always starts with `<`
-- runs in time that grows linearly with the size of the document, which tests check on inputs built to be slow
+- scan the source in order without building a syntax tree or rendering HTML, and read the blocks a second time only when the document has footnote definitions or its references can reach GitHub's expansion limit
+- return at once when the source has no `<!--`, or for `findLinks`, no `[` and `]`. `findComments` also skips detailed inline parsing in text without a `<`, because raw HTML always starts with `<`
+- run in time that grows linearly with the size of the document, which tests check on inputs built to be slow
 
-### Benchmark
+### findComments benchmark
 
 Each approach is checked against GitHub's renderer, cmark-gfm, with the HTML parsed as a browser does.
 
@@ -120,7 +120,25 @@ Each approach is checked against GitHub's renderer, cmark-gfm, with the HTML par
   - micromark follows the CommonMark specification rather than cmark-gfm's code, so it differs from GitHub's renderer in 644 documents, mostly around autolinks and raw HTML.
   - Documents with SVG and MathML are left out, because GitHub handles their HTML differently from the HTML standard, so a standard parser can't give the expected answer.
 
-Measured on an Apple M2 Max with Node.js 26.13.0. Run the real files with `pnpm bench`, and the edge cases with `pnpm oracle:compare --approach <scanner|regex|micromark> --seed 7`, after building the renderer with `pnpm oracle:build`.
+Measured on an Apple M2 Max with Node.js 26.13.0. Run the real files with `pnpm bench --function findComments`, and the edge cases with `pnpm oracle:compare --approach <scanner|regex|micromark> --seed 7`, after building the renderer with `pnpm oracle:build`.
+
+### findLinks benchmark
+
+Each approach returns the type and URL of each link and image, and these are checked against the links and images in the tree of GitHub's renderer, cmark-gfm. Autolinks are left out, because `findLinks` does not return them.
+
+| Approach | Real files: wrong links | Edge cases: documents correct | Time for the real files | Source positions |
+| --- | --- | --- | --- | --- |
+| Regular expression `/(!?)\[([^\]]*)\]\(\s*<?([^)\s>]*)>?(?:\s+["'(][^)]*)?\)/g` | 5,701 | 91.5% | 4.43 ms | Yes |
+| `findLinks` | 0 | 99.993% | 84.0 ms | Yes |
+| [marked](https://github.com/markedjs/marked) | 0 | 98.98% | 182 ms | No |
+| [mdast-util-from-markdown](https://github.com/syntax-tree/mdast-util-from-markdown) with [mdast-util-gfm](https://github.com/syntax-tree/mdast-util-gfm) | 0 | 99.15% | 2,150 ms | Yes |
+
+- **Real files** are the 638 Markdown files in this package's `node_modules` that contain `[` and `]`. GitHub renders 22,907 links and images in them. The regular expression finds 552 links that GitHub does not render and misses 5,149. It can't match reference links, and the real files have 4,092 of them. marked and mdast find the same links as `findLinks`, and mdast's source offsets equal `findLinks`'s for all of them, but mdast builds a syntax tree and is about 25 times slower.
+- **Edge cases** are 160,000 generated documents that mix links with tables, reference definitions, footnotes, code, raw HTML, entities, escapes, and containers.
+  - `findLinks` differs from cmark-gfm in 11 of them. All 11 have `&eacute;` in a URL or title, a named entity that `findLinks` leaves as text, a [known gap](./notes/gfm-comments/known-gaps.md#known-gaps). `findLinks` is also checked on titles here, and the others only on types and URLs.
+  - marked differs in 1,634 documents, 1,303 of them with footnotes. mdast differs in 1,365, mostly in tables with `\|` in a reference label (560) and in documents with footnotes (438).
+
+Measured on an Apple M2 Max with Node.js 26.13.0. Run the real files with `pnpm bench --function findLinks`, and the edge cases with `pnpm oracle:links --approach <findLinks|regex|marked|mdast> --seed 7`, after building the renderer with `pnpm oracle:build`.
 
 ## Documentation
 
