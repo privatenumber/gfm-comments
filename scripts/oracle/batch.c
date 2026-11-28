@@ -19,8 +19,9 @@ static const char *extensions[] = {"table", "strikethrough", "autolink", "tagfil
 // The tree does not mark autolinks. An autolink has an empty title and one
 // text child that is its url, or its url without `mailto:` or `http://`.
 // A bracket link can have the same shape, such as `[http://a](http://a)`, so
-// such a link also needs a `[` at its start column. Inline source positions
-// in this version are approximate, so the check runs only on that shape.
+// such a node is a bracket link only when the source contains `[`, its text,
+// and `]`, and a `[` is at its start column. Inline source positions in this
+// version are approximate, so they are read only after the text check.
 static int is_autolink(cmark_node *node, const char *buf, size_t len, const size_t *lines, int line_count) {
   const char *title = cmark_node_get_title(node);
   cmark_node *child = cmark_node_first_child(node);

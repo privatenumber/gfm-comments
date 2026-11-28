@@ -10,7 +10,7 @@ In the [baseline](#baseline-2026-11-17) of 2026-11-17, the scanner takes 12.80 m
 | --- | --- | --- |
 | `pnpm size` | Minified and gzip bytes of a bundled `src/index.ts` built with pkgroll's esbuild minify options, and bytes per module from the metafile | [bench/size/index.ts](../../bench/size/index.ts), [bench/size/bundle.ts](../../bench/size/bundle.ts) |
 | `pnpm bench:time [--rounds=100]` | Median and minimum wall time for the corpus and each synthetic workload | [bench/timing.ts](../../bench/timing.ts), [bench/inputs/corpus.ts](../../bench/inputs/corpus.ts), [bench/inputs/workloads.ts](../../bench/inputs/workloads.ts) |
-| `pnpm bench:ab -- <base> <candidate> [--rounds=300] [--warmup=10]` | Paired median time and median per-round ratio for two git refs or directories, after checking that both report the same results | [bench/ab.ts](../../bench/ab.ts) |
+| `pnpm bench:ab -- <base> <candidate> [--rounds=300] [--warmup=10]` | Paired median time and median per-round ratio for two git refs or directories, and how many inputs give different results | [bench/ab.ts](../../bench/ab.ts) |
 | `pnpm bench:profile [--cpu-passes=50] [--heap-passes=20]` | CPU self time by source module and allocated bytes by function | [bench/profile.ts](../../bench/profile.ts) |
 
 The four `pnpm bench*` scripts take a repeatable `--function <findComments|findLinks>` option and run both functions without it, `findComments` first, with one section of output for each. [bench/functions.ts](../../bench/functions.ts) lists the functions, the corpus filter of each, and how `pnpm bench:ab` compares their results.
@@ -405,7 +405,7 @@ The same run allocated 119.54 MB per corpus pass, 30.2% of it in `walkClean` in 
 
 ## Comparing two versions
 
-`pnpm bench:ab` accepts two git refs, two directories that contain `src/index.ts`, or one of each. It exports `src/` from a ref into a temporary directory, bundles each side with esbuild, imports both bundles in one process, and checks that they report the same comments on every input. It then warms up both sides and measures them in alternating order for each round, so a slow drift in machine load affects both sides.
+`pnpm bench:ab` accepts two git refs, two directories that contain `src/index.ts`, or one of each. It exports `src/` from a ref into a temporary directory, bundles each side with esbuild, imports both bundles in one process, and counts the inputs on which they report different results, for each function. It does not stop on a difference, so read that line before the timings. It then warms up both sides and measures them in alternating order for each round, so a slow drift in machine load affects both sides.
 
 ```sh
 # In the candidate worktree

@@ -90,14 +90,16 @@ comrak 1.2.0 fixes both position bugs: on 2026-11-28 it reported `2:1-2:3` for `
 
 **Results on 2026-11-29** (marked 18.3.0, mdast-util-from-markdown 2.1.0, mdast-util-gfm 3.1.0, Node.js 26.13.0, Apple M2 Max). The first four rows are from `pnpm bench --function findLinks` and `pnpm oracle:links --approach <name> --seed 7`, at a load average of about 2 to 3. Their real files are the 638 `.md` files in `node_modules` that contain `[` and `]`, with 5,031,874 characters and 22,907 links and images, and their time is mitata's mean. The markdown-it 15.0.3 and commonmark 0.31.2 rows are from a scratch run earlier the same day, at a load average of about 1.6. Their real files are the 636 files from before `marked` became a devDependency and added its own Markdown files, with 5,026,253 characters and 22,884 links and images, and their time is the median of 7 rounds. The generated documents are 20,000 per set at seed 7. Each count is the number of wrong or missing links:
 
-| Approach | Real files | `linkforms` | `refs` | `links` | `rich` | Real files, time |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Regular expression | 5,701 | 3,961 | 7,588 | 952 | 9 | 4.43 ms |
-| `findLinks` | 0 | 22 | 0 | 0 | 0 | 84.0 ms |
-| marked | 0 | 644 | 0 | 37 | 4 | 182 ms |
-| mdast | 0 | 324 | 297 | 30 | 0 | 2,150 ms |
-| markdown-it (scratch run) | 16 | 4,023 | 45 | 762 | 6 | 219 ms |
-| commonmark.js (scratch run) | 390 | 4,023 | 7 | 759 | 8 | 98 ms |
+| Approach | Real files | `linkforms` | `refs` | `links` | `rich` | `tables` | `footnotes` | Real files, time |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Regular expression | 5,701 | 3,961 | 7,588 | 952 | 9 | 5,082 | 1,472 | 4.43 ms |
+| `findLinks` | 0 | 22 | 0 | 0 | 0 | 0 | 0 | 84.0 ms |
+| marked | 0 | 644 | 0 | 37 | 4 | 221 | 1,084 | 182 ms |
+| mdast | 0 | 324 | 297 | 30 | 0 | 693 | 240 | 2,150 ms |
+| markdown-it (scratch run) | 16 | 4,023 | 45 | 762 | 6 | not run | not run | 219 ms |
+| commonmark.js (scratch run) | 390 | 4,023 | 7 | 759 | 8 | not run | not run | 98 ms |
+
+The other two sets, `foreign` and `autolink`, have no wrong or missing links for the first four approaches.
 
 The generated counts of the first four rows equal the scratch run's; on the real files, the regular expression went from 5,683 to 5,701 because marked's README added 23 links, 18 of which it gets wrong. On the real files, mdast's start and end offsets equal `findLinks`'s for all 22,907 links. The real files cannot separate `findLinks`, marked, and mdast, so the generated documents carry the accuracy comparison. The 22 `findLinks` mismatches in `linkforms` are the named-entity gap in [Known gaps](./known-gaps.md#known-gaps).
 
