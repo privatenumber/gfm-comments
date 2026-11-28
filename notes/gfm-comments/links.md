@@ -70,13 +70,13 @@ On 2026-11-28, comrak disagreed on 20,004 of the 480,000 documents: on `tables` 
 
 | Class | Documents | Example | Cause |
 | --- | ---: | --- | --- |
-| Definition line shift | 17,628 | `[r]: /u\n[r]`: comrak gives `1:1-1:3`, the definition; the link is at `2:1-2:3` | comrak bug. After it strips reference definitions from the start of a paragraph, it reports each later inline one line early for each definition line |
+| Definition line shift | 17,628 | `[r]: /u\n[r]`: comrak gives `1:1-1:3`, the definition; the link is at `2:1-2:3` | A position bug that comrak shares with cmark-gfm: 0.29.0.gfm.13 `--sourcepos` also reports this link at `1:1-1:3`. After reference definitions are stripped from the start of a paragraph, each later inline is reported one line early for each definition line |
 | Shift and a column off by an indent | 2,049 | `\n\n[r]: /u\n !][[R]` | The same bug, with the column also off by a paragraph line's leading spaces |
-| Short end on a multi-line link | 61 | `[x](a\n)`: comrak ends at `1:5`; the `)` is at `2:1` | comrak bug in the end position of an inline that spans lines |
+| Short end on a multi-line link | 61 | `[x](a\n)`: comrak ends at `1:5`; the `)` is at `2:1` | comrak bug in the end position of an inline that spans lines. cmark-gfm 0.29.0.gfm.13 is also wrong here, differently: it reports `1:1-1:7`, past the end of line 1 |
 | Shift and short end | 13 | | Both bugs |
 | Different set of links | 253 | `(![x]([x]( )`: cmark-gfm has an image at 1-12; comrak has a link at 6-12 | comrak's parse differs from cmark-gfm 0.29.0.gfm.13, mostly in nested brackets, destinations with brackets, and footnote reference labels. In each, cmark-gfm has as many links as `findLinks` reports, and the oracle compared their types, urls, and titles with 0 mismatches |
 
-No disagreement was left unclassified, and none was a `findLinks` range error. The comrak bugs move comrak's position, not ours: in each sample, `source.slice(start, end)` of the `findLinks` range is the link's source text. For the 253 parse differences, comrak cannot check positions; the range invariants still hold for them.
+No disagreement was left unclassified, and none was a `findLinks` range error. These position bugs move comrak's position, not ours: in each sample, `source.slice(start, end)` of the `findLinks` range is the link's source text. For the 253 parse differences, comrak cannot check positions; the range invariants still hold for them.
 
 **`findComments` is unchanged.** `pnpm oracle:compare` gives the same counts as before: `foreign` 19, 27, and 23, `footnotes` 4, 3, and 2, `rich` 0, 4, and 1, and 0 on the other sets.
 
