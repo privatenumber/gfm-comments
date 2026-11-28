@@ -262,6 +262,7 @@ const compare = async (documents: string[]) => {
 			found = findLinks(document);
 		} catch (error) {
 			errors += 1;
+			wrong += countWrongLinks([], oracle[index]);
 			mismatches.push([document, `THROWS ${(error as Error).message}`]);
 			scanned.push([]);
 			continue;
