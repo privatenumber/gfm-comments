@@ -59,7 +59,14 @@ const walkClean = (text: string, emit: (unit: string, bytes: number) => void) =>
 	}
 };
 
+// Without `&` or `\`, cleaning changes nothing, as in most destinations and
+// titles.
+const needsCleaning = (text: string) => text.includes('&') || text.includes('\\');
+
 const cleanText = (text: string) => {
+	if (!needsCleaning(text)) {
+		return text;
+	}
 	let cleaned = '';
 	walkClean(text, (unit) => {
 		cleaned += unit;
@@ -88,6 +95,12 @@ export const cleanTitle = (raw: string) => {
 /** The cleaned UTF-8 size that the reference budget charges for `text`. */
 export const cleanSize = (text: string) => {
 	let size = 0;
+	if (!needsCleaning(text)) {
+		for (let index = 0; index < text.length; index += 1) {
+			size += utf8Length(text, index);
+		}
+		return size;
+	}
 	walkClean(text, (_unit, bytes) => {
 		size += bytes;
 	});
