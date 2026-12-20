@@ -2,7 +2,8 @@
  * Compares `findLinks` with the links and images in cmark-gfm's tree on
  * generated documents, checks the invariants of the reported ranges, and,
  * with `--comrak`, cross-checks the reported start and end offsets with
- * comrak's source positions.
+ * comrak's source positions. With `--approach`, it grades another link
+ * extractor instead.
  *
  * Usage: node scripts/oracle/compare-links.ts [options]
  *   --count <n>       documents per run (default 20000)
@@ -13,6 +14,11 @@
  *                     disagreements to print per run (default 5)
  *   --comrak <path>   the comrak binary for the positional cross-check, such
  *                     as /opt/homebrew/bin/comrak; tested with comrak 0.54.0
+ *   --approach <name> what to grade: `findLinks` (default), or `regex`,
+ *                     `marked`, or `mdast` from link-approaches.ts. These
+ *                     report only types and urls, so they are compared as a
+ *                     multiset per document, without the range invariants or
+ *                     the comrak cross-check
  *
  * cmark-gfm decides which links exist. comrak is a different implementation,
  * so a comrak disagreement is a lead to classify, not a mismatch. The rules
@@ -24,6 +30,7 @@ import { findLinks, type Link } from '../../src/index.ts';
 import { normalizeInput } from '../../src/render/escape.ts';
 import { cleanTitle, cleanUrl } from '../../src/render/link.ts';
 import { fragmentSets, generate, linkFragmentSets } from './fragments.ts';
+import { countWrongLinks, linkApproaches, type ApproachName } from './link-approaches.ts';
 import { renderLinks } from './oracle.ts';
 
 const sets = {
@@ -52,6 +59,10 @@ const { values } = parseArgs({
 			default: '5',
 		},
 		comrak: { type: 'string' },
+		approach: {
+			type: 'string',
+			default: 'findLinks',
+		},
 	},
 });
 
@@ -59,6 +70,14 @@ for (const name of values.set) {
 	if (!Object.hasOwn(sets, name)) {
 		throw new Error(`Unknown fragment set ${name}. Sets: ${Object.keys(sets).join(', ')}`);
 	}
+}
+
+if (!Object.hasOwn(linkApproaches, values.approach)) {
+	throw new Error(`Unknown approach ${values.approach}. Approaches: ${Object.keys(linkApproaches).join(', ')}`);
+}
+const approach = values.approach as ApproachName;
+if (values.comrak && approach !== 'findLinks') {
+	throw new Error('--comrak cross-checks the ranges of findLinks, so it needs --approach findLinks');
 }
 
 type Described = {
@@ -235,18 +254,22 @@ const compare = async (documents: string[]) => {
 	const scanned: Link[][] = [];
 	let errors = 0;
 	let links = 0;
+	// Graded as the other approaches are, so the totals compare across them.
+	let wrong = 0;
 	for (const [index, document] of documents.entries()) {
 		let found: Link[];
 		try {
 			found = findLinks(document);
 		} catch (error) {
 			errors += 1;
+			wrong += countWrongLinks([], oracle[index]);
 			mismatches.push([document, `THROWS ${(error as Error).message}`]);
 			scanned.push([]);
 			continue;
 		}
 		scanned.push(found);
 		links += found.length;
+		wrong += countWrongLinks(found, oracle[index]);
 		const problems = invariantViolations(document, found);
 		if (problems.length > 0) {
 			violations.push([document, problems.join('; ')]);
@@ -293,6 +316,32 @@ const compare = async (documents: string[]) => {
 		disagreements,
 		errors,
 		links,
+		wrong,
+	};
+};
+
+// An approach without ranges is graded by type and url only.
+const compareApproach = (documents: string[], find: typeof linkApproaches[ApproachName]) => {
+	const oracle = renderLinks(documents);
+	const mismatches: Failure[] = [];
+	let links = 0;
+	let wrong = 0;
+	for (const [index, document] of documents.entries()) {
+		const found = find(document);
+		links += found.length;
+		const documentWrong = countWrongLinks(found, oracle[index]);
+		wrong += documentWrong;
+		if (documentWrong > 0) {
+			mismatches.push([document, JSON.stringify({
+				actual: found.map(link => `${link.type} ${JSON.stringify(link.url)}`),
+				expected: oracle[index].filter(link => link.type !== 'autolink').map(link => `${link.type} ${JSON.stringify(link.url)}`),
+			})]);
+		}
+	}
+	return {
+		mismatches,
+		links,
+		wrong,
 	};
 };
 
@@ -315,11 +364,18 @@ for (const name of values.set) {
 	summary[name] = {};
 	for (const seed of values.seed) {
 		const documents = generate(sets[name], count, Number(seed));
+		if (approach !== 'findLinks') {
+			const { mismatches, links, wrong } = compareApproach(documents, linkApproaches[approach]);
+			console.log(`${name} seed ${seed}: ${links} links, ${wrong} wrong or missing, ${mismatches.length} mismatches`);
+			printShortest('mismatches', mismatches);
+			summary[name][`seed ${seed}`] = String(mismatches.length);
+			continue;
+		}
 		const {
-			mismatches, violations, disagreements, errors, links,
+			mismatches, violations, disagreements, errors, links, wrong,
 		} = await compare(documents);
 		console.log(
-			`${name} seed ${seed}: ${links} links, ${mismatches.length} mismatches, ${errors} errors,`,
+			`${name} seed ${seed}: ${links} links, ${wrong} wrong or missing, ${mismatches.length} mismatches, ${errors} errors,`,
 			`${violations.length} invariant violations`,
 			values.comrak ? `, ${disagreements.length} comrak disagreements` : '',
 		);
@@ -330,7 +386,9 @@ for (const name of values.set) {
 		broken ||= errors > 0 || violations.length > 0;
 	}
 }
-console.log(`\n${count} documents per run; mismatches / invariant violations${values.comrak ? ' / comrak disagreements' : ''}:`);
+console.log(approach === 'findLinks'
+	? `\n${count} documents per run; mismatches / invariant violations${values.comrak ? ' / comrak disagreements' : ''}:`
+	: `\n${count} documents per run, ${approach}; mismatches:`);
 console.table(summary);
 if (broken) {
 	process.exitCode = 1;

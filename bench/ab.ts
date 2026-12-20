@@ -1,12 +1,17 @@
 /**
- * A/B times two versions of the scanner in one process on the same corpus and
- * fixed workloads, alternating which version runs first in each round.
+ * A/B times two versions of `findComments` and `findLinks` in one process on
+ * the same corpus and fixed workloads, alternating which version runs first in
+ * each round.
  *
  * Each side is either a git ref or a directory that contains `src/index.ts`,
  * so a worktree with uncommitted changes can be compared against `develop`.
  * Both sides are bundled with esbuild and imported as separate modules.
  *
+ * A function that one side does not export, such as `findLinks` on a ref from
+ * before it, is skipped.
+ *
  * Usage: pnpm bench:ab -- <base> <candidate> [--rounds=300] [--warmup=10]
+ *   [--function <findComments|findLinks>]...
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -18,7 +23,8 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { build } from 'esbuild';
-import { loadCorpus } from './inputs/corpus.ts';
+import { selectFunctions, type BenchFunction, type Find } from './functions.ts';
+import { loadMarkdownFiles, selectCorpus } from './inputs/corpus.ts';
 import { createInputs } from './inputs/index.ts';
 import {
 	formatMilliseconds, formatNumber, formatRatio, formatRow, median,
@@ -26,16 +32,10 @@ import {
 } from './utils/report.ts';
 import { workloads } from './inputs/workloads.ts';
 
-/**
- * A comment from either version. The fields are read only as ordered values,
- * so a rename such as `startsLine` to `onCommentLine` does not break A/B.
- */
-type FindComments = (source: string) => Array<Record<string, unknown>>;
-
 type Side = {
 	label: string;
 	revision: string;
-	findComments: FindComments;
+	exports: Partial<Record<BenchFunction['name'], Find>>;
 	temporary: string;
 };
 
@@ -43,6 +43,10 @@ const { values, positionals } = parseArgs({
 	args: scriptArgs(),
 	allowPositionals: true,
 	options: {
+		function: {
+			type: 'string',
+			multiple: true,
+		},
 		rounds: {
 			type: 'string',
 			default: '300',
@@ -55,9 +59,10 @@ const { values, positionals } = parseArgs({
 });
 
 if (positionals.length !== 2) {
-	throw new Error('Usage: pnpm bench:ab -- <base> <candidate> [--rounds=300] [--warmup=10]\n<base> and <candidate> are git refs or directories that contain src/index.ts.');
+	throw new Error('Usage: pnpm bench:ab -- <base> <candidate> [--function <findComments|findLinks>]... [--rounds=300] [--warmup=10]\n<base> and <candidate> are git refs or directories that contain src/index.ts.');
 }
 
+const benchFunctions = selectFunctions(values.function);
 const rounds = Number(values.rounds);
 const warmupRounds = Number(values.warmup);
 if (!Number.isInteger(rounds) || rounds < 5) {
@@ -121,14 +126,17 @@ const prepareSide = async (value: string): Promise<Side> => {
 			logLevel: 'silent',
 		});
 
-		const module = await import(pathToFileURL(bundlePath).href) as { findComments?: FindComments };
-		if (typeof module.findComments !== 'function') {
-			throw new TypeError(`${value} does not export findComments`);
+		const module = await import(pathToFileURL(bundlePath).href) as Record<string, unknown>;
+		const exports: Side['exports'] = {};
+		for (const { name } of benchFunctions) {
+			if (typeof module[name] === 'function') {
+				exports[name] = module[name] as Find;
+			}
 		}
 		return {
 			label: value,
 			revision,
-			findComments: module.findComments,
+			exports,
 			temporary,
 		};
 	} catch (error) {
@@ -140,31 +148,28 @@ const prepareSide = async (value: string): Promise<Side> => {
 	}
 };
 
-const scan = (findComments: FindComments, source: string) => {
-	const comments = findComments(source);
-	return {
-		count: comments.length,
-		digest: JSON.stringify(comments.map(comment => Object.values(comment))),
-	};
-};
-
-const corpus = await loadCorpus();
+const files = await loadMarkdownFiles();
 const sides: Side[] = [];
 
-try {
-	sides[0] = await prepareSide(positionals[0]);
-	sides[1] = await prepareSide(positionals[1]);
-	const [base, candidate] = sides;
+const compareFunction = (benchFunction: BenchFunction, base: Find, candidate: Find) => {
+	const corpus = selectCorpus(files, benchFunction.inCorpus);
+	const scan = (find: Find, source: string) => {
+		const results = find(source);
+		return {
+			count: results.length,
+			digest: benchFunction.digest(results),
+		};
+	};
 
 	const sources = [...corpus.documents, ...workloads.map(workload => workload.source)];
-	let baseComments = 0;
-	let candidateComments = 0;
+	let baseFound = 0;
+	let candidateFound = 0;
 	let different = 0;
 	for (const source of sources) {
-		const baseResult = scan(base.findComments, source);
-		const candidateResult = scan(candidate.findComments, source);
-		baseComments += baseResult.count;
-		candidateComments += candidateResult.count;
+		const baseResult = scan(base, source);
+		const candidateResult = scan(candidate, source);
+		baseFound += baseResult.count;
+		candidateFound += candidateResult.count;
 		if (baseResult.digest !== candidateResult.digest) {
 			different += 1;
 		}
@@ -178,25 +183,25 @@ try {
 		},
 	}));
 
-	printEnvironment();
-	console.log(`base ${base.label} (${base.revision}), candidate ${candidate.label} (${candidate.revision})`);
-	console.log(`rounds ${rounds}, warmup ${warmupRounds} rounds, alternating which side runs first`);
-	console.log(`outputs: base ${formatNumber(baseComments)} comments, candidate ${formatNumber(candidateComments)} comments, ${different} of ${formatNumber(sources.length)} inputs differ`);
+	const { unit } = benchFunction;
+	console.log('');
+	console.log(benchFunction.name);
+	console.log(`outputs: base ${formatNumber(baseFound)} ${unit}, candidate ${formatNumber(candidateFound)} ${unit}, ${different} of ${formatNumber(sources.length)} inputs differ`);
 	console.log('');
 
 	const baseSide = {
 		key: 'base' as const,
-		findComments: base.findComments,
+		find: base,
 	};
 	const candidateSide = {
 		key: 'candidate' as const,
-		findComments: candidate.findComments,
+		find: candidate,
 	};
 
 	for (let round = 0; round < warmupRounds; round += 1) {
 		for (const result of results) {
-			result.run(base.findComments);
-			result.run(candidate.findComments);
+			result.run(base);
+			result.run(candidate);
 		}
 	}
 
@@ -207,7 +212,7 @@ try {
 		for (const result of results) {
 			for (const side of orderedSides) {
 				const start = performance.now();
-				result.run(side.findComments);
+				result.run(side.find);
 				result.times[side.key].push(performance.now() - start);
 			}
 		}
@@ -228,6 +233,31 @@ try {
 			formatMilliseconds(candidateMedian),
 			formatRatio(ratio),
 		], widths));
+	}
+};
+
+try {
+	sides[0] = await prepareSide(positionals[0]);
+	sides[1] = await prepareSide(positionals[1]);
+	const [base, candidate] = sides;
+
+	printEnvironment();
+	console.log(`base ${base.label} (${base.revision}), candidate ${candidate.label} (${candidate.revision})`);
+	console.log(`rounds ${rounds}, warmup ${warmupRounds} rounds, alternating which side runs first`);
+
+	for (const benchFunction of benchFunctions) {
+		const baseFind = base.exports[benchFunction.name];
+		const candidateFind = candidate.exports[benchFunction.name];
+		if (baseFind && candidateFind) {
+			compareFunction(benchFunction, baseFind, candidateFind);
+		} else {
+			const missing = [
+				...(baseFind ? [] : [`base ${base.label}`]),
+				...(candidateFind ? [] : [`candidate ${candidate.label}`]),
+			];
+			console.log('');
+			console.log(`${benchFunction.name}: skipped, not exported by ${missing.join(' and ')}`);
+		}
 	}
 	console.log('');
 	console.log('ratio = candidate / base; below 1 means the candidate is faster');

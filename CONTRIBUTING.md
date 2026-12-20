@@ -38,17 +38,19 @@ pnpm install
 
 ## Scripts
 
+Each `pnpm bench*` script takes a repeatable `--function <findComments|findLinks>` option, and measures both functions without it.
+
 | Script | Description |
 | --- | --- |
-| `pnpm bench` | Grade `findComments`, a regular expression, and micromark with parse5 against the GitHub oracle on the Markdown files in `node_modules`, and time them. Needs `pnpm oracle:build` first |
-| `pnpm bench:ab` | Compare two git refs or source directories on the corpus and fixed workloads with paired timings |
+| `pnpm bench` | Grade `findComments`, a regular expression, and micromark with parse5, and `findLinks`, a regular expression, marked, and mdast, against the GitHub oracle on the Markdown files in `node_modules`, and time them. Needs `pnpm oracle:build` first |
+| `pnpm bench:ab` | Compare two git refs or source directories on the corpus and fixed workloads with paired timings. Skips a function that one side does not export |
 | `pnpm bench:profile` | Profile CPU self time by module and allocation by function on the corpus |
-| `pnpm bench:time` | Time `findComments` on the Markdown files in `node_modules` and fixed synthetic workloads, without the oracle |
+| `pnpm bench:time` | Time `findComments` and `findLinks` on the Markdown files in `node_modules` and fixed synthetic workloads, without the oracle |
 | `pnpm build` | Bundle the package to `dist/` |
 | `pnpm lint` | Lint tracked files with lintroll |
 | `pnpm oracle:build` | Build the [GitHub oracle](notes/gfm-comments/github-oracle.md) into `node_modules/.cache/gfm-oracle/` |
 | `pnpm oracle:compare` | Compare the scanner with the GitHub oracle on generated documents |
-| `pnpm oracle:links` | Compare `findLinks` with the links and images in the GitHub oracle's tree on generated documents, check the reported ranges, and, with `--comrak <path>`, cross-check start and end offsets with comrak's source positions |
+| `pnpm oracle:links` | Compare `findLinks` with the links and images in the GitHub oracle's tree on generated documents, check the reported ranges, and, with `--comrak <path>`, cross-check start and end offsets with comrak's source positions. `--approach <regex\|marked\|mdast>` grades another link extractor instead |
 | `pnpm oracle:stack` | Compare the scanner's SVG and MathML element stack with the [patched gumbo](notes/gfm-comments/github-oracle.md#patched-gumbo) on generated HTML blocks |
 | `pnpm size` | Bundle the package entry with esbuild and print minified, gzip, and per-module bytes |
 | `pnpm test` | Run the tests with Node.js native TypeScript support |

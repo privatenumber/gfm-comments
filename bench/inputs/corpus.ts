@@ -6,11 +6,11 @@ export type Corpus = {
 };
 
 /**
- * The Markdown files in this package's `node_modules` that contain `<!--`,
- * deduplicated by content and read in path order. The corpus changes only
- * when the lockfile does, so it is not a fixed workload like `workloads.ts`.
+ * The Markdown files in this package's `node_modules`, deduplicated by content
+ * and read in path order. They change only when the lockfile does, so they
+ * are not a fixed workload like `workloads.ts`.
  */
-export const loadCorpus = async (): Promise<Corpus> => {
+export const loadMarkdownFiles = async () => {
 	const root = new URL('../../node_modules/.pnpm/', import.meta.url);
 	const paths: string[] = [];
 	for await (const file of glob('**/*.md', { cwd: root })) {
@@ -20,13 +20,14 @@ export const loadCorpus = async (): Promise<Corpus> => {
 
 	const unique = new Set<string>();
 	for (const file of paths) {
-		const text = await readFile(new URL(file, root), 'utf8');
-		if (text.includes('<!--')) {
-			unique.add(text);
-		}
+		unique.add(await readFile(new URL(file, root), 'utf8'));
 	}
+	return [...unique];
+};
 
-	const documents = [...unique];
+/** The files that a benchmarked function's corpus filter keeps, in order. */
+export const selectCorpus = (files: string[], inCorpus: (document: string) => boolean): Corpus => {
+	const documents = files.filter(inCorpus);
 	return {
 		documents,
 		characters: documents.reduce((sum, document) => sum + document.length, 0),
@@ -34,10 +35,10 @@ export const loadCorpus = async (): Promise<Corpus> => {
 };
 
 /** Scans each document separately, as a consumer reads one file at a time. */
-export const scanCorpus = (documents: string[], findComments: (source: string) => unknown[]) => {
-	let comments = 0;
+export const scanCorpus = (documents: string[], find: (source: string) => unknown[]) => {
+	let found = 0;
 	for (const document of documents) {
-		comments += findComments(document).length;
+		found += find(document).length;
 	}
-	return comments;
+	return found;
 };

@@ -73,6 +73,64 @@ const longPlainText = `${Array.from({ length: 900 }, (_, paragraph) => {
 	return `${comment}${paragraphText(paragraph)}`;
 }).join('\n\n')}\n`;
 
+// Each chunk defines three labels, one a case-insensitive duplicate whose
+// first definition wins, and uses them as full, collapsed, and shortcut
+// references, before and after their definitions, next to undefined labels.
+const referenceLinks = Array.from({ length: 360 }, (_, index) => [
+	`Before: [next ${index}][ref ${index + 1}] and ![image ${index}][ref ${index}]. <!-- r${index} -->`,
+	'',
+	`[ref ${index}]: /r/${index} "Title ${index}"`,
+	`[angle ${index}]: <a b/${index}> 'Angle ${index}'`,
+	`[REF ${index}]: /duplicate/${index}`,
+	'',
+	`Full [text ${index}][ref ${index}], collapsed [angle ${index}][], shortcut [ref ${index}], undefined [missing ${index}][nowhere ${index}] and [missing ${index}].`,
+	'',
+].join('\n')).join('\n');
+
+// Brackets that are not links: task-list markers, indexes, footnotes, and
+// shortcut references without a definition, with one real link per chunk.
+const bracketText = Array.from({ length: 500 }, (_, index) => [
+	`- [ ] task ${index} reads a[${index}] and b[i][j] <!-- b${index} -->`,
+	`- [x] done ${index}, see the note[^n${index}] and [not a link]`,
+	'',
+	`Text with array[0] = value[1], [brackets] [and more], and [a link](/b/${index}).`,
+	'',
+	`[^n${index}]: Footnote ${index} with [brackets] inside.`,
+	'',
+].join('\n')).join('\n');
+
+// Links and images in tables, blockquotes, and nested lists, including link
+// text and image descriptions that cross lines under `> ` prefixes.
+const containerLinks = Array.from({ length: 220 }, (_, index) => [
+	'| name | link | image |',
+	'| --- | --- | --- |',
+	String.raw`| a\|b ${index} | [cell ${index}](/c/${index}) | ![image](/i/${index}.png "t") <!-- c${index} --> |`,
+	String.raw`| [x\|y](/p/${index}) | [ref ${index}] | text |`,
+	'',
+	`> Quote ${index} with [a link`,
+	`> that crosses](/q/${index}) lines and ![an image`,
+	`> description](/qi/${index}.png) <!-- q${index} -->`,
+	'',
+	`- item [one](/l/${index})`,
+	`  - nested [two](/l2/${index})`,
+	`    - deeper ![three](/l3/${index}.png)`,
+	'',
+	`> - quoted list [four](/l4/${index})`,
+	`>   > nested quote [five](/l5/${index})`,
+	'',
+	`[ref ${index}]: /d/${index}`,
+	'',
+].join('\n')).join('\n');
+
+// Destinations and titles that `cmark_clean_url` and `cmark_clean_title`
+// rewrite: named, decimal, and hex entities, backslash escapes, and `<...>`.
+const escapedDestinations = Array.from({ length: 300 }, (_, index) => [
+	`[named ${index}](/a?b=1&amp;c=2&lt;${index}&gt; "T &quot;${index}&quot;") [decimal](/d&#35;${index} 'T &#39;${index}')`,
+	String.raw`[hex](/h&#x41;${index} (T &#x42;)) [escape](/e\(${index}\)\_x "T \"${index}\"") <!-- e${index} -->`,
+	`[angle](</a b/${index}> "t") ![image](<i m g/${index}.png> 'alt') [empty](<>) [bare]()`,
+	'',
+].join('\n')).join('\n');
+
 export const workloads: Workload[] = [
 	{
 		name: 'comment-dense',
@@ -101,5 +159,21 @@ export const workloads: Workload[] = [
 	{
 		name: 'long-plain-text',
 		source: longPlainText,
+	},
+	{
+		name: 'reference-links',
+		source: referenceLinks,
+	},
+	{
+		name: 'bracket-text',
+		source: bracketText,
+	},
+	{
+		name: 'container-links',
+		source: containerLinks,
+	},
+	{
+		name: 'escaped-destinations',
+		source: escapedDestinations,
 	},
 ];
