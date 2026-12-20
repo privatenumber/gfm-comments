@@ -403,6 +403,29 @@ CPU self time, 50 corpus passes, 4124.29 ms, 22,907 links, 100 us sampling
 
 The same run allocated 119.54 MB per corpus pass, 30.2% of it in `walkClean` in `src/render/link.ts`, 22.6% in `lexInline`, and 15.2% in `findLinks`. The block phase is `block/index.ts` plus `block/line.ts`, `block/table.ts`, `block/block-starts.ts`, and `block/html-block.ts`: 22.9% together. The inline phase is 24.8% (`inline/index.ts` and `inline/links.ts`), reference definitions 12.4%, and URL and title cleaning 18.0% (`render/link.ts` and `render/escape.ts`).
 
+## findLinks cleaning fast path (2026-11-29)
+
+`cleanText` in [src/render/link.ts](../../src/render/link.ts) now returns a destination or title unchanged when it has no `&` and no `\`. Cleaning decodes entities and removes backslash escapes, so such text has nothing to change. Before, every destination and title was rebuilt one character at a time through the `walkClean` callback. `findLinks` cleans the url and title of every link it reports, so this was its largest avoidable cost.
+
+Measured on Sun Nov 29 03:50 JST against `bench/find-links` at 24ea03e, Apple M2 Max, Node.js v26.13.0, load average about 2 to 3:
+
+- `pnpm bench:time --function findLinks --rounds=30`, run three times in each worktree in alternation: the `findLinks` corpus went from 76.6 to 77.0 ms to 64.6 to 67.6 ms, about 14% less. `inline-links` went from 1.48 to 1.55 ms to 1.38 to 1.43 ms. `reference-links` went from 5.90 to 6.07 ms to 6.25 to 6.54 ms, about 6% more, in every run. No cause was found. The cleaning path that `reference-links` adds, the reference budget's `cleanSize`, was ruled out below.
+- `pnpm bench:ab -- bench/find-links . --function findLinks --rounds=300`: corpus ratio 0.770, 0 of 649 inputs differ.
+- `pnpm bench:profile --function findLinks`: CPU self time for 50 corpus passes went from 4,180 to 3,551 ms, and allocation from 119.65 to 80.02 MB per pass. `walkClean` had made 30.2% of the allocation.
+- `findComments` calls `cleanText` only when it renders a link's markup to track the HTML tokenizer state. In separate processes its times did not change: corpus 9.65 to 9.71 ms on both branches, and `comment-dense` 1.56 to 1.66 ms.
+- `pnpm size`: 53,669 to 53,717 bytes minified and 20,793 to 20,802 bytes gzip.
+
+A returned destination or title is now a substring of the source, so V8 can keep a reference to the source string while the caller holds the link. Before, each was a new string.
+
+**Rejected experiments,** each measured with `pnpm bench:ab` against the commit before it at 100 rounds:
+
+- The same fast path in `cleanSize`, which sizes destinations and titles for the reference budget: no change on the corpus or `reference-links` in separate processes, so it was removed.
+- Building each `Link` as one object literal instead of spreading a shared `common` object: corpus ratio 1.014.
+- A first check for characters above `)` other than `\` in the unbracketed loop of `scanDestination`, which is 12.5% of `findLinks` self time by function: corpus ratio 0.986, within noise.
+- `normalizeInput` does not need a fast path: `toWellFormed` returns the same string when it is well formed, and 3 million `toWellFormed().replaceAll('\0', '\uFFFD')` calls on a URL with no NUL triggered no scavenge with `--trace-gc`.
+
+What remains is spread out. By function, `lexInline` is 16.8% of self time, and it allocates about 1.5 KB per call over the 17,846 blocks with brackets in the corpus, mostly for its closures. `scanDestination` is 12.5%, and garbage collection is 1.4% of CPU, so reducing allocation further would lower memory more than time.
+
 ## Comparing two versions
 
 `pnpm bench:ab` accepts two git refs, two directories that contain `src/index.ts`, or one of each. It exports `src/` from a ref into a temporary directory, bundles each side with esbuild, imports both bundles in one process, and counts the inputs on which they report different results, for each function. It does not stop on a difference, so read that line before the timings. It then warms up both sides and measures them in alternating order for each round, so a slow drift in machine load affects both sides.
@@ -436,6 +459,8 @@ long-plain-text               358,112        0.26 ms        0.26 ms     1.001
 The ratio is the candidate time divided by the base time per round; below 1 means the candidate is faster. The corpus ratio of 0.996 and the 0.997 to 1.011 range on the synthetic workloads show a noise floor close to 1% when both sides are identical. A 2 ms workload has fewer samples per round than the corpus, so repeat the run before trusting a small difference on one. The corpus is the headline number because its rounds are long enough for the noise to average out; the small workloads are useful for finding a construct-specific regression, not for claiming a 2% win on their own.
 
 `outputs` compares every comment's field values in declaration order on all 128 corpus documents and the 7 synthetic sources. It does not depend on the field names, so a branch that renames `startsLine` to `onCommentLine` still compares against `develop`; the rename must keep the declaration order. A nonzero difference is a behavior change, not a performance win; the timing still runs so an intentional change can be measured, but record the difference with the measurement.
+
+**Run-to-run state in `bench:ab`.** On 2026-11-29, `findComments` got ratios of 0.68 to 0.92 on most workloads in one 300-round run of `bench/find-links` against the cleaning fast path, and 1.10 to 1.49 in the next run of the same pair. `comment-dense` alternated between about 1.59 and 2.35 ms on whichever side was slow. `comment-dense` has no links, so the change does not reach it, and separate `bench:time` processes gave equal times. Comparing `bench/find-links` with itself gave 0.98 to 1.01. So one of the two bundles in a process can settle into a slower state for the whole run. When workload ratios move together far from 1 on code that a change does not touch, repeat the run, and confirm with `pnpm bench:time` in each worktree in alternation.
 
 The bundles are built by esbuild from source, not by pkgroll, so absolute `bench:ab` times differ slightly from `bench:time`. Both sides get the same treatment, so the ratio is valid. Use `pnpm bench:time` for the absolute baseline and `pnpm bench:ab` for a before/after decision.
 

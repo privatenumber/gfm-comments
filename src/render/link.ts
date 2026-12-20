@@ -60,6 +60,11 @@ const walkClean = (text: string, emit: (unit: string, bytes: number) => void) =>
 };
 
 const cleanText = (text: string) => {
+	// Without `&` or `\`, cleaning changes nothing, as in most destinations
+	// and titles.
+	if (!text.includes('&') && !text.includes('\\')) {
+		return text;
+	}
 	let cleaned = '';
 	walkClean(text, (unit) => {
 		cleaned += unit;

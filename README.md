@@ -128,12 +128,12 @@ Each approach returns the type and URL of each link and image, and these are che
 
 | Approach | Real files: wrong links | Edge cases: documents correct | Time for the real files | Source positions |
 | --- | --- | --- | --- | --- |
-| Regular expression `/(!?)\[([^\]]*)\]\(\s*<?([^)\s>]*)>?(?:\s+["'(][^)]*)?\)/g` | 5,701 | 91.5% | 4.43 ms | Yes |
-| `findLinks` | 0 | 99.993% | 84.0 ms | Yes |
-| [marked](https://github.com/markedjs/marked) | 0 | 98.98% | 182 ms | No |
-| [mdast-util-from-markdown](https://github.com/syntax-tree/mdast-util-from-markdown) with [mdast-util-gfm](https://github.com/syntax-tree/mdast-util-gfm) | 0 | 99.15% | 2,150 ms | Yes |
+| Regular expression `/(!?)\[([^\]]*)\]\(\s*<?([^)\s>]*)>?(?:\s+["'(][^)]*)?\)/g` | 5,701 | 91.5% | 4.45 ms | Yes |
+| `findLinks` | 0 | 99.993% | 66.6 ms | Yes |
+| [marked](https://github.com/markedjs/marked) | 0 | 98.98% | 183 ms | No |
+| [mdast-util-from-markdown](https://github.com/syntax-tree/mdast-util-from-markdown) with [mdast-util-gfm](https://github.com/syntax-tree/mdast-util-gfm) | 0 | 99.15% | 2,180 ms | Yes |
 
-- **Real files** are the 638 Markdown files in this package's `node_modules` that contain `[` and `]`. GitHub renders 22,907 links and images in them. The regular expression finds 552 links that GitHub does not render and misses 5,149. It can't match reference links, and the real files have 4,092 of them. marked and mdast find the same links as `findLinks`, and mdast's source offsets equal `findLinks`'s for all of them, but mdast builds a syntax tree and is about 25 times slower.
+- **Real files** are the 638 Markdown files in this package's `node_modules` that contain `[` and `]`. GitHub renders 22,907 links and images in them. The regular expression finds 552 links that GitHub does not render and misses 5,149. It can't match reference links, and the real files have 4,092 of them. marked and mdast find the same links as `findLinks`, and mdast's source offsets equal `findLinks`'s for all of them, but mdast builds a syntax tree and is about 33 times slower.
 - **Edge cases** are 160,000 generated documents that mix links with tables, reference definitions, footnotes, code, raw HTML, entities, escapes, and containers.
   - `findLinks` differs from cmark-gfm in 11 of them. All 11 have `&eacute;` in a URL or title, a named entity that `findLinks` leaves as text, a [known gap](./notes/gfm-comments/known-gaps.md#known-gaps). `findLinks` is also checked on titles here, and the others only on types and URLs.
   - marked differs in 1,634 documents, 1,303 of them with footnotes. mdast differs in 1,365, mostly in tables with `\|` in a reference label (560) and in documents with footnotes (438).
